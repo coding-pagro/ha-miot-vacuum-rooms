@@ -8,13 +8,14 @@ import contextlib
 import logging
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.event import async_track_state_change_event
 
 from .const import (
+    ATTR_MODE,
     CLEAN_TYPE_AREA,
     CLEAN_TYPE_FULL,
     CONF_REQUIRE_DOCKED,
@@ -23,6 +24,7 @@ from .const import (
     DEFAULT_REQUIRE_DOCKED,
     DOMAIN,
     MODE_CUSTOM,
+    OVERRIDE_KEYS,
     PROBLEM_NONE,
     PROBLEM_ROBOT_UNKNOWN,
     PROBLEM_STATION_UNKNOWN,
@@ -126,6 +128,10 @@ class VacuumController:
         # seinen letzten Zustand beim Start wieder her (nicht in den Optionen,
         # sonst würde jedes Umschalten den Eintrag neu laden).
         self.use_app_room_settings: bool = True
+        # Zuletzt gesetzte Werte der Optionen ohne Sensor (Nässe) und die
+        # Auswahlfelder, die Änderungen daran erfahren wollen.
+        self._remembered_options: dict[str, str] = {}
+        self._option_listeners: dict[str, list[Callable[[], None]]] = {}
         # Warteschlange der Starts: jeder Aufruf läuft in einer eigenen Task
         # (_jobs) und hält das Lock von der Bereitschaftsprüfung bis zum Ende
         # der Startverifikation. _active_start ist die Task, die gerade startet
@@ -205,7 +211,11 @@ class VacuumController:
             finished.exception()
 
     async def _async_run_start(
-        self, clean_type: int, room_ids: list[int] | None, wait: float
+        self,
+        clean_type: int,
+        room_ids: list[int] | None,
+        wait: float,
+        overrides: dict[str, str],
     ) -> None:
         """Führt einen Start in einer eigenen Task aus, eingereiht ins Lock.
 
@@ -218,7 +228,8 @@ class VacuumController:
             raise self._busy_error()
         self._check_not_unloaded()
         task = self.hass.async_create_task(
-            self._async_job(clean_type, room_ids, wait), f"{DOMAIN} start"
+            self._async_job(clean_type, room_ids, wait, overrides),
+            f"{DOMAIN} start",
         )
         self._jobs.add(task)
         if wait <= 0 and self._active_start is None:
@@ -263,7 +274,11 @@ class VacuumController:
             self._sent_jobs.discard(task)
 
     async def _async_job(
-        self, clean_type: int, room_ids: list[int] | None, wait: float
+        self,
+        clean_type: int,
+        room_ids: list[int] | None,
+        wait: float,
+        overrides: dict[str, str],
     ) -> None:
         """Wartet auf Lock und Bereitschaft (eine Frist), dann der Start."""
         loop = self.hass.loop
@@ -303,9 +318,11 @@ class VacuumController:
                     raise self._wait_timeout(wait)
             self._active_start = current
             self._check_ready()
-            if room_ids is not None:
+            if overrides:
+                await self._async_apply_overrides(overrides)
+            elif room_ids is not None:
                 if self.use_app_room_settings:
-                    await self._async_ensure_custom_mode()
+                    await self._async_ensure_option(ATTR_MODE, MODE_CUSTOM)
                 else:
                     self._check_global_mode()
             self._check_not_unloaded(current)
@@ -430,6 +447,33 @@ class VacuumController:
         spec = SELECTS[key]
         value = spec["options"][option][0]
         await self.async_send(spec["action"], build_value_message(value))
+        if spec["sensor"] is None:
+            self._remembered_options[key] = option
+            for listener in list(self._option_listeners.get(key, ())):
+                listener()
+
+    def remembered_option(self, key: str) -> str | None:
+        """Zuletzt gesetzter Wert einer Option ohne Sensor."""
+        return self._remembered_options.get(key)
+
+    @callback
+    def async_restore_option(self, key: str, option: str) -> None:
+        """Übernimmt einen wiederhergestellten Wert, falls noch keiner gesetzt ist."""
+        self._remembered_options.setdefault(key, option)
+
+    @callback
+    def async_listen_option(
+        self, key: str, listener: Callable[[], None]
+    ) -> CALLBACK_TYPE:
+        """Ruft listener auf, wenn eine Option ohne Sensor gesetzt wird."""
+        listeners = self._option_listeners.setdefault(key, [])
+        listeners.append(listener)
+
+        @callback
+        def _remove() -> None:
+            listeners.remove(listener)
+
+        return _remove
 
     def _check_ready(self) -> None:
         state = self.state("vacuum")
@@ -496,22 +540,81 @@ class VacuumController:
             return None
         return PROBLEM_NONE, robot, station
 
-    async def _async_ensure_custom_mode(self) -> None:
-        target = SELECTS["mode"]["options"][MODE_CUSTOM][1]
-        if self.state("prop_mode") == target:
+    async def _async_ensure_option(self, key: str, option: str) -> None:
+        """Setzt eine Option, falls nötig, und wartet auf die Bestätigung.
+
+        Ohne Sensor (Nässe) wird immer gesendet und nicht gewartet.
+        """
+        sensor_role = SELECTS[key]["sensor"]
+        if sensor_role is None:
+            await self.async_set_option(key, option)
             return
-        mode_entity = self._require_entity_id("prop_mode")
-        await self.async_set_option("mode", MODE_CUSTOM)
+        target = SELECTS[key]["options"][option][1]
+        if self.state(sensor_role) == target:
+            return
+        sensor_entity = self._require_entity_id(sensor_role)
+        await self.async_set_option(key, option)
         reached = await async_wait_for_state(
             self.hass,
-            mode_entity,
+            sensor_entity,
             lambda value: value == target,
             WAIT_MODE_SECONDS,
         )
-        if reached is None:
+        if reached is not None:
+            return
+        if key == ATTR_MODE and option == MODE_CUSTOM:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="mode_timeout"
             )
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="option_timeout",
+            translation_placeholders={"option": key, "value": option},
+        )
+
+    @staticmethod
+    def _validate_overrides(
+        overrides: dict[str, str] | None, *, allow_custom: bool
+    ) -> dict[str, str]:
+        """Prüft, was nicht vom Roboter abhängt, und ordnet nach OVERRIDE_KEYS."""
+        if not overrides:
+            return {}
+        for key, option in overrides.items():
+            if key not in OVERRIDE_KEYS or option not in SELECTS[key]["options"]:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key="invalid_override",
+                    translation_placeholders={"option": key, "value": str(option)},
+                )
+        if overrides.get(ATTR_MODE) == MODE_CUSTOM:
+            if not allow_custom:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key="custom_mode_not_allowed_for_floor",
+                )
+            if len(overrides) > 1:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key="custom_mode_with_overrides",
+                )
+        return {key: overrides[key] for key in OVERRIDE_KEYS if key in overrides}
+
+    async def _async_apply_overrides(self, overrides: dict[str, str]) -> None:
+        """Setzt die Einstellungen für diesen Lauf (geprüft und geordnet).
+
+        use_app_room_settings bleibt unverändert, die Werte bleiben danach im
+        Roboter stehen. Im Modus Personalisieren wären globale Werte ohne
+        Wirkung, deshalb muss der Modus dann mit angegeben sein.
+        """
+        if (
+            ATTR_MODE not in overrides
+            and self.state("prop_mode") == SELECTS["mode"]["options"][MODE_CUSTOM][1]
+        ):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="overrides_require_mode"
+            )
+        for key, option in overrides.items():
+            await self._async_ensure_option(key, option)
 
     def _check_global_mode(self) -> None:
         """Ohne Raumeinstellungen der App darf der Modus nicht Personalisieren sein."""
@@ -521,15 +624,23 @@ class VacuumController:
                 translation_key="custom_mode_with_global_settings",
             )
 
-    async def async_clean_rooms(self, names: list[str], wait: float = 0) -> None:
+    async def async_clean_rooms(
+        self,
+        names: list[str],
+        wait: float = 0,
+        overrides: dict[str, str] | None = None,
+    ) -> None:
         """Startet die Reinigung der genannten Räume.
 
         Mit use_app_room_settings (Standard) im Modus Personalisieren, es gelten
-        die Raumeinstellungen der App. Sonst bleibt der globale Modus wie er ist
-        (am Gerät ungetestet). Die Reihenfolge der Namen bestimmt die
-        Reihenfolge der IDs in der Liste. Mit wait > 0 wird bis zu wait
-        Sekunden auf die Warteschlange und einen bereiten Roboter gewartet.
+        die Raumeinstellungen der App. Sonst bleibt der globale Modus wie er
+        ist. Die Reihenfolge der Namen bestimmt die Reihenfolge der IDs in der
+        Liste. Mit wait > 0 wird bis zu wait Sekunden auf die Warteschlange und
+        einen bereiten Roboter gewartet. overrides (Schlüssel aus
+        OVERRIDE_KEYS) hat für diesen Lauf Vorrang vor use_app_room_settings:
+        globale Werte oder nur der Modus Personalisieren.
         """
+        settings = self._validate_overrides(overrides, allow_custom=True)
         if not names:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="no_rooms_selected"
@@ -542,15 +653,20 @@ class VacuumController:
                 translation_key="unknown_room",
                 translation_placeholders={"room": str(err.args[0])},
             ) from err
-        await self._async_run_start(CLEAN_TYPE_AREA, room_ids, wait)
+        await self._async_run_start(CLEAN_TYPE_AREA, room_ids, wait, settings)
 
-    async def async_clean_floor(self, wait: float = 0) -> None:
+    async def async_clean_floor(
+        self, wait: float = 0, overrides: dict[str, str] | None = None
+    ) -> None:
         """Startet eine Reinigung des ganzen Stockwerks.
+
+        overrides wie bei async_clean_rooms, aber ohne den Modus Personalisieren.
 
         UNGETESTET: Die Nachricht [1, "[]"] ist aus dem Zustand abgeleitet,
         den die App beim Start meldet (Full Clean, clean-values = []).
         """
-        await self._async_run_start(CLEAN_TYPE_FULL, None, wait)
+        settings = self._validate_overrides(overrides, allow_custom=False)
+        await self._async_run_start(CLEAN_TYPE_FULL, None, wait, settings)
 
     async def _async_start_verified(
         self, clean_type: int, room_ids: list[int] | None

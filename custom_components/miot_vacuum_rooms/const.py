@@ -156,6 +156,15 @@ ATTR_ROOMS = "rooms"
 ATTR_NAME = "name"
 ATTR_TIMEOUT = "timeout"
 ATTR_WAIT = "wait"
+ATTR_MODE = "mode"
+ATTR_FAN = "fan"
+ATTR_WATER = "water"
+ATTR_COUNT = "count"
+ATTR_ROUTE = "route"
+
+# Schlüssel aus SELECTS, die clean_rooms und clean_floor für einen Lauf
+# annehmen, in der Reihenfolge, in der sie gesetzt werden (Modus zuerst).
+OVERRIDE_KEYS = (ATTR_MODE, ATTR_FAN, ATTR_WATER, ATTR_COUNT, ATTR_ROUTE)
 
 WAIT_MODE_SECONDS = 10
 LEARN_TIMEOUT_DEFAULT = 90

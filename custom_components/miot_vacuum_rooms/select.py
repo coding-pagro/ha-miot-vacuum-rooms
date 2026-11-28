@@ -30,8 +30,9 @@ async def async_setup_entry(
 class MiotVacuumSelect(SelectEntity, RestoreEntity):
     """Zustand kommt vom Sensor des Roboters, Änderungen gehen als Befehl raus.
 
-    Die Nässe hat keinen Sensor. Dort wird der zuletzt aus HA gesetzte Wert
-    gemerkt; Änderungen in der App bleiben für HA unsichtbar.
+    Die Nässe hat keinen Sensor. Dort merkt sich der Controller den zuletzt
+    aus HA gesetzten Wert (Auswahlfeld oder Start mit Nässe); Änderungen in der
+    App bleiben für HA unsichtbar.
     """
 
     _attr_has_entity_name = True
@@ -66,7 +67,11 @@ class MiotVacuumSelect(SelectEntity, RestoreEntity):
         if self._sensor_role is None:
             if (last := await self.async_get_last_state()) is not None:
                 if last.state in self._attr_options:
-                    self._attr_current_option = last.state
+                    self._controller.async_restore_option(self._key, last.state)
+            self._attr_current_option = self._controller.remembered_option(self._key)
+            self.async_on_remove(
+                self._controller.async_listen_option(self._key, self._remembered)
+            )
         self._refresh()
         tracked = [e for e in (self._action_entity, self._sensor_entity) if e]
         if tracked:
@@ -77,6 +82,11 @@ class MiotVacuumSelect(SelectEntity, RestoreEntity):
     @callback
     def _changed(self, event: Event) -> None:
         self._refresh()
+        self.async_write_ha_state()
+
+    @callback
+    def _remembered(self) -> None:
+        self._attr_current_option = self._controller.remembered_option(self._key)
         self.async_write_ha_state()
 
     def _refresh(self) -> None:
@@ -103,6 +113,3 @@ class MiotVacuumSelect(SelectEntity, RestoreEntity):
 
     async def async_select_option(self, option: str) -> None:
         await self._controller.async_set_option(self._key, option)
-        if self._sensor_role is None:
-            self._attr_current_option = option
-            self.async_write_ha_state()
