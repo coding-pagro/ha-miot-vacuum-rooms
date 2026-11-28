@@ -572,3 +572,53 @@ async def test_room_button_busy_while_a_call_waits(
     with pytest.raises(asyncio.CancelledError):
         await waiting
     assert _starts(calls) == []
+
+
+async def test_start_after_unload_is_cancelled(
+    hass: HomeAssistant, build_device
+) -> None:
+    """Ein Aufruf, der den alten Controller nach dem Entladen erreicht, sendet nichts."""
+    entry, controller, calls = await _ready_setup(hass, build_device)
+    _robot_ready(hass)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    with pytest.raises(HomeAssistantError) as err:
+        await controller.async_clean_floor()
+    assert err.value.translation_key == "wait_cancelled"
+    assert calls == []
+
+
+async def test_busy_without_wait_when_lock_held_without_job(
+    hass: HomeAssistant, build_device
+) -> None:
+    """Ohne wait wird nie auf das Lock gewartet, auch wenn kein Job mehr läuft."""
+    _, controller, calls = await _ready_setup(hass, build_device)
+    _robot_ready(hass)
+    await controller._start_lock.acquire()
+    try:
+        with pytest.raises(ServiceValidationError) as err:
+            await controller.async_clean_floor()
+        assert err.value.translation_key == "start_busy"
+    finally:
+        controller._start_lock.release()
+    assert calls == []
+    await controller.async_clean_floor()
+    assert _starts(calls) == [FLOOR]
+
+
+async def test_caller_cancelled_after_job_failed(
+    hass: HomeAssistant, build_device
+) -> None:
+    """Der Fehler des Jobs wird abgeholt, auch wenn der Aufrufer zugleich abbricht."""
+    _, controller, calls = await _ready_setup(hass, build_device)
+    caller = hass.async_create_task(controller.async_clean_floor(wait=0.2))
+    await _settle()
+    (job,) = controller._jobs
+    # Läuft nach dem Ende des Jobs, bevor der Aufrufer weiterläuft
+    job.add_done_callback(lambda _: caller.cancel())
+    with pytest.raises(asyncio.CancelledError):
+        await caller
+    assert job.done()
+    assert job.exception().translation_key == "wait_timeout"
+    assert not controller._jobs
+    assert not controller._start_lock.locked()
+    assert calls == []

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+import contextlib
 import logging
 
 from homeassistant.config_entries import ConfigEntry
@@ -230,10 +231,8 @@ class VacuumController:
             # Wartende Jobs haben nur lokale asyncio-Waits und geben Lock und
             # Listener sofort frei; laufende Starts könnten in notify hängen.
             if task is not self._active_start:
-                try:
+                with contextlib.suppress(asyncio.CancelledError):
                     await asyncio.wait([task])
-                except asyncio.CancelledError:
-                    pass
             if task.done():
                 self._on_job_done(task)
                 self._consume_exception(task)
@@ -282,7 +281,11 @@ class VacuumController:
                 async with asyncio.timeout(0):
                     await self._start_lock.acquire()
             except TimeoutError:
-                raise self._busy_error() from None
+                # Diese Task ist schon als aktiver Start markiert; ein anderer
+                # Job läuft hier nicht mehr, nur das Lock ist noch belegt.
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="start_busy"
+                ) from None
         try:
             # Schleife: der Zustand kann sich zwischen der Meldung und dem
             # Weiterlaufen dieser Task noch einmal ändern.
