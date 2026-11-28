@@ -336,6 +336,102 @@ async def test_missing_sensor_sends_nothing(hass: HomeAssistant, build_device) -
     assert calls == []
 
 
+def _break_command(hass: HomeAssistant, key: str, problem: str) -> None:
+    """Die Befehlsentität fällt aus oder wird deaktiviert."""
+    if problem == "unavailable":
+        hass.states.async_set(notify_id(key), "unavailable")
+    else:
+        er.async_get(hass).async_update_entity(
+            notify_id(key), disabled_by=er.RegistryEntryDisabler.USER
+        )
+
+
+@pytest.mark.parametrize("problem", ["unavailable", "disabled"])
+@pytest.mark.parametrize(
+    ("target", "key"), [("rooms", "water"), ("floor", "water"), ("rooms", "route")]
+)
+async def test_broken_command_sends_nothing(
+    hass: HomeAssistant, build_device, target: str, key: str, problem: str
+) -> None:
+    """Auch die Einstellungen davor werden nicht gesendet, und es wird nicht gewartet."""
+    _, controller, calls = await _robot_setup(hass, build_device)
+    _break_command(hass, key, problem)
+    with pytest.raises(HomeAssistantError) as err:
+        async with asyncio.timeout(1):
+            await _clean(controller, target, overrides=ALL_GLOBAL)
+    assert err.value.translation_key == "option_unavailable"
+    assert err.value.translation_placeholders == {
+        "option": key,
+        "entity_id": notify_id(key),
+    }
+    assert calls == []
+    assert controller.remembered_option("water") is None
+    assert not controller._start_lock.locked()
+
+
+async def test_missing_command_sends_nothing(hass: HomeAssistant, build_device) -> None:
+    _, controller, calls = await _robot_setup(hass, build_device)
+    er.async_get(hass).async_remove(notify_id("water"))
+    with pytest.raises(HomeAssistantError) as err:
+        await controller.async_clean_rooms(["Flur"], overrides=ALL_GLOBAL)
+    assert err.value.translation_key == "source_missing"
+    assert calls == []
+
+
+@pytest.mark.parametrize("problem", ["unavailable", "disabled"])
+async def test_command_breaks_during_an_earlier_option(
+    hass: HomeAssistant, build_device, problem: str
+) -> None:
+    _, controller, calls = await _robot_setup(
+        hass, build_device, follows=lambda option_key: option_key != "mode"
+    )
+    task = hass.async_create_task(
+        controller.async_clean_rooms(
+            ["Flur"], overrides={"mode": "both", "water": "high"}
+        )
+    )
+    await _settle()
+    assert _messages(calls) == [(notify_id("mode"), "[0]")]
+    _break_command(hass, "water", problem)
+    hass.states.async_set(sensor_id("mode"), "BothWork")
+    with pytest.raises(HomeAssistantError) as err:
+        async with asyncio.timeout(1):
+            await task
+    assert err.value.translation_key == "option_unavailable"
+    assert _messages(calls) == [(notify_id("mode"), "[0]")]
+    assert controller.remembered_option("water") is None
+    assert not controller._start_lock.locked()
+
+
+async def test_only_needed_commands_are_checked(
+    hass: HomeAssistant, build_device
+) -> None:
+    """Passt der Sensor schon, stört der Ausfall nicht; "unknown" ist verfügbar."""
+    _, controller, calls = await _robot_setup(hass, build_device)
+    _break_command(hass, "fan", "unavailable")
+    _break_command(hass, "route", "disabled")
+    hass.states.async_set(notify_id("water"), "unknown")
+    await controller.async_clean_rooms(
+        ["Flur"], overrides={"fan": "quiet", "water": "low"}
+    )
+    assert _messages(calls) == [
+        (notify_id("water"), "[0]"),
+        (notify_id("start"), FLUR),
+    ]
+
+
+async def test_without_overrides_commands_are_not_checked(
+    hass: HomeAssistant, build_device
+) -> None:
+    _, controller, calls = await _robot_setup(hass, build_device)
+    _break_command(hass, "mode", "unavailable")
+    await controller.async_clean_rooms(["Flur"])
+    assert _messages(calls) == [
+        (notify_id("mode"), "[4]"),
+        (notify_id("start"), FLUR),
+    ]
+
+
 async def test_stop_while_option_is_unconfirmed(
     hass: HomeAssistant, build_device
 ) -> None:
@@ -553,6 +649,24 @@ async def test_restore_does_not_replace_a_newer_value(
     await controller.async_set_option("water", "high")
     controller.async_restore_option("water", "low")
     assert controller.remembered_option("water") == "high"
+
+
+async def test_renamed_water_select_keeps_the_newer_value(
+    hass: HomeAssistant, build_device
+) -> None:
+    """Beim Umbenennen wird neu angemeldet, ein alter Wert ersetzt den neuen nicht."""
+    renamed = "select.renamed_water"
+    mock_restore_cache(hass, [State(renamed, "medium")])
+    _, controller, _ = await _robot_setup(hass, build_device)
+    await controller.async_clean_rooms(["Flur"], overrides={"water": "low"})
+    robot_idle(hass)
+    er.async_get(hass).async_update_entity(WATER_SELECT, new_entity_id=renamed)
+    await hass.async_block_till_done()
+    assert hass.states.get(WATER_SELECT) is None
+    assert hass.states.get(renamed).state == "low"
+    assert len(controller._option_listeners["water"]) == 1
+    await controller.async_clean_rooms(["Flur"], overrides={"water": "high"})
+    assert hass.states.get(renamed).state == "high"
 
 
 async def test_water_survives_reload(hass: HomeAssistant, build_device) -> None:

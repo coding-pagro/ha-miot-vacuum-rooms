@@ -364,6 +364,9 @@
     "option_timeout": {
       "message": "The setting {option} = {value} was not confirmed. Start aborted. Settings that were already sent stay on the robot."
     },
+    "option_unavailable": {
+      "message": "The setting {option} cannot be sent: {entity_id} is unavailable or disabled. Start aborted. Settings that were already sent stay on the robot."
+    },
     "invalid_override": {
       "message": "Invalid setting: {option} = {value}."
     },

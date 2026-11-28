@@ -540,6 +540,35 @@ class VacuumController:
             return None
         return PROBLEM_NONE, robot, station
 
+    def _option_reached(self, key: str, option: str) -> bool:
+        """Der Sensor meldet die Option schon (ohne Sensor immer False)."""
+        sensor_role = SELECTS[key]["sensor"]
+        return (
+            sensor_role is not None
+            and self.state(sensor_role) == SELECTS[key]["options"][option][1]
+        )
+
+    def _check_option_command(self, key: str, option: str) -> None:
+        """Lehnt ab, wenn der Befehl für eine nötige Option nicht ankäme.
+
+        Home Assistant überspringt nicht verfügbare und deaktivierte
+        notify-Entitäten nur mit einer Warnung im Log. Eine aktive Entität ohne
+        Zustand gilt wie bei den Auswahlfeldern als verfügbar.
+        """
+        if self._option_reached(key, option):
+            return
+        action_role = SELECTS[key]["action"]
+        entity_id = self._require_entity_id(action_role)
+        registry_entry = er.async_get(self.hass).async_get(entity_id)
+        if self.state(action_role) == "unavailable" or (
+            registry_entry is not None and registry_entry.disabled_by is not None
+        ):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="option_unavailable",
+                translation_placeholders={"option": key, "entity_id": entity_id},
+            )
+
     async def _async_ensure_option(self, key: str, option: str) -> None:
         """Setzt eine Option, falls nötig, und wartet auf die Bestätigung.
 
@@ -549,9 +578,9 @@ class VacuumController:
         if sensor_role is None:
             await self.async_set_option(key, option)
             return
-        target = SELECTS[key]["options"][option][1]
-        if self.state(sensor_role) == target:
+        if self._option_reached(key, option):
             return
+        target = SELECTS[key]["options"][option][1]
         sensor_entity = self._require_entity_id(sensor_role)
         await self.async_set_option(key, option)
         reached = await async_wait_for_state(
@@ -620,7 +649,12 @@ class VacuumController:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="overrides_require_mode"
             )
+        # Erst alle Befehle prüfen, damit bei einem Ausfall nichts gesendet
+        # wird, dann jeden noch einmal: bis dahin kann er ausgefallen sein.
         for key, option in overrides.items():
+            self._check_option_command(key, option)
+        for key, option in overrides.items():
+            self._check_option_command(key, option)
             await self._async_ensure_option(key, option)
             # Die Bestätigungen können dauern, inzwischen kann z. B. in der App
             # ein anderer Auftrag gestartet worden sein.

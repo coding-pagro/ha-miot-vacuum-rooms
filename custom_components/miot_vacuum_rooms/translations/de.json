@@ -364,6 +364,9 @@
     "option_timeout": {
       "message": "Die Einstellung {option} = {value} wurde nicht bestätigt. Start abgebrochen. Schon gesetzte Einstellungen bleiben im Roboter stehen."
     },
+    "option_unavailable": {
+      "message": "Die Einstellung {option} lässt sich nicht senden: {entity_id} ist nicht verfügbar oder deaktiviert. Start abgebrochen. Schon gesetzte Einstellungen bleiben im Roboter stehen."
+    },
     "invalid_override": {
       "message": "Ungültige Einstellung: {option} = {value}."
     },
