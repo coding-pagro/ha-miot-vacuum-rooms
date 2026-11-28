@@ -11,6 +11,7 @@ from homeassistant.helpers import config_validation as cv
 
 from .const import (
     ATTR_ENTRY_ID,
+    ATTR_MODE,
     ATTR_NAME,
     ATTR_ROOMS,
     ATTR_TIMEOUT,
@@ -43,7 +44,7 @@ def _override_fields(*, allow_custom: bool) -> dict[vol.Optional, vol.In]:
             [
                 option
                 for option in SELECTS[key]["options"]
-                if allow_custom or option != MODE_CUSTOM
+                if allow_custom or key != ATTR_MODE or option != MODE_CUSTOM
             ]
         )
         for key in OVERRIDE_KEYS

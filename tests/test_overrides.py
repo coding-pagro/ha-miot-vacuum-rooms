@@ -239,6 +239,7 @@ async def test_not_ready_sends_no_overrides(hass: HomeAssistant, build_device) -
         ),
         ("rooms", {"speed": "max"}, "invalid_override"),
         ("rooms", {"fan": "turbo"}, "invalid_override"),
+        ("rooms", {"fan": ["max"]}, "invalid_override"),
         ("floor", {"count": "thrice"}, "invalid_override"),
     ],
 )
@@ -390,6 +391,30 @@ async def test_not_ready_after_confirmation_sends_no_start(
             await task
     assert err.value.translation_key == key
     assert _messages(calls) == [(notify_id("fan"), "[3]")]
+    assert not controller._start_lock.locked()
+
+
+async def test_not_ready_mid_overrides_stops_sending_later_options(
+    hass: HomeAssistant, build_device
+) -> None:
+    """Wird der Roboter während einer früheren Option belegt, folgen keine weiteren."""
+    _, controller, calls = await _robot_setup(
+        hass, build_device, follows=lambda option_key: option_key != "mode"
+    )
+    task = hass.async_create_task(
+        controller.async_clean_rooms(["Flur"], wait=60, overrides=ALL_GLOBAL)
+    )
+    await _settle()
+    assert _messages(calls) == [(notify_id("mode"), "[0]")]
+    hass.states.async_set(VACUUM, "cleaning")
+    hass.states.async_set(sensor_id("task"), "Area Clean")
+    hass.states.async_set(sensor_id("mode"), "BothWork")
+    with pytest.raises(ServiceValidationError) as err:
+        async with asyncio.timeout(1):
+            await task
+    assert err.value.translation_key == "not_docked"
+    assert _messages(calls) == [(notify_id("mode"), "[0]")]
+    assert controller.remembered_option("water") is None
     assert not controller._start_lock.locked()
 
 

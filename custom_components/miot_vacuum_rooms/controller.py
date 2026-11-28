@@ -320,9 +320,6 @@ class VacuumController:
             self._check_ready()
             if overrides:
                 await self._async_apply_overrides(overrides)
-                # Die Bestätigungen können dauern, inzwischen kann z. B. in
-                # der App ein anderer Auftrag gestartet worden sein.
-                self._check_ready()
             elif room_ids is not None:
                 if self.use_app_room_settings:
                     await self._async_ensure_option(ATTR_MODE, MODE_CUSTOM)
@@ -583,11 +580,18 @@ class VacuumController:
         if not overrides:
             return {}
         for key, option in overrides.items():
-            if key not in OVERRIDE_KEYS or option not in SELECTS[key]["options"]:
+            if (
+                key not in OVERRIDE_KEYS
+                or not isinstance(option, str)
+                or option not in SELECTS[key]["options"]
+            ):
                 raise ServiceValidationError(
                     translation_domain=DOMAIN,
                     translation_key="invalid_override",
-                    translation_placeholders={"option": key, "value": str(option)},
+                    translation_placeholders={
+                        "option": str(key),
+                        "value": str(option),
+                    },
                 )
         if overrides.get(ATTR_MODE) == MODE_CUSTOM:
             if not allow_custom:
@@ -618,6 +622,9 @@ class VacuumController:
             )
         for key, option in overrides.items():
             await self._async_ensure_option(key, option)
+            # Die Bestätigungen können dauern, inzwischen kann z. B. in der App
+            # ein anderer Auftrag gestartet worden sein.
+            self._check_ready()
 
     def _check_global_mode(self) -> None:
         """Ohne Raumeinstellungen der App darf der Modus nicht Personalisieren sein."""
