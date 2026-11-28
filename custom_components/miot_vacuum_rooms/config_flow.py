@@ -31,7 +31,7 @@ from .const import (
     LEARN_TIMEOUT_DEFAULT,
 )
 from .discovery import MissingSourcesError, NoDeviceError, discover_sources
-from .util import format_rooms_text, parse_rooms_text
+from .util import RoomsTextError, format_rooms_text, parse_rooms_text
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -116,13 +116,13 @@ class MiotVacuumRoomsOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         errors: dict[str, str] = {}
-        placeholders: dict[str, str] = {"error": ""}
+        placeholders: dict[str, str] = {"line": "", "name": "", "id": ""}
         if user_input is not None:
             try:
                 rooms = parse_rooms_text(user_input.get(CONF_ROOMS, ""))
-            except ValueError as err:
-                errors[CONF_ROOMS] = "invalid_rooms"
-                placeholders["error"] = str(err)
+            except RoomsTextError as err:
+                errors[CONF_ROOMS] = err.key
+                placeholders.update(err.placeholders)
             else:
                 return self.async_create_entry(
                     data={

@@ -36,7 +36,6 @@ ROLES: dict[str, tuple[str, int]] = {
     "prop_task": ("p", 9),
     "prop_error": ("p", 35),  # Fehlercode des Roboters, 0 = kein Fehler
     "prop_station_error": ("p", 79),  # Fehlercode der Station, 0 = kein Fehler
-    "prop_water_tank": ("p", 51),  # Frischwassertank: Normal, Uninstalled, ...
     "prop_mode": ("p", 10),
     "prop_fan": ("p", 13),
     "prop_count": ("p", 14),

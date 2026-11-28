@@ -94,7 +94,7 @@ async def test_existing_entry_gets_error_roles(
     """Einträge von vor den Fehler-Rollen bekommen sie beim Start ergänzt."""
     build_device()
     sources = discover_sources(hass, VACUUM)
-    new_roles = ("prop_error", "prop_station_error", "prop_water_tank")
+    new_roles = ("prop_error", "prop_station_error")
     old = {r: i for r, i in sources.items() if r not in new_roles}
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -147,3 +147,24 @@ async def test_vacuum_source_unavailable_with_error(
     hass.states.async_set(VACUUM, "unavailable")
     _, vacuum = await _states(hass, entry)
     assert vacuum.state == "unavailable"
+
+
+async def test_active_error_reported_when_other_source_unavailable(
+    hass: HomeAssistant, build_device
+) -> None:
+    entry, _ = await _setup(hass, build_device)
+    hass.states.async_set(sensor_id("error"), "4003")
+    hass.states.async_set(sensor_id("station_error"), "unavailable")
+    sensor, vacuum = await _states(hass, entry)
+    assert sensor.state == "robot_unknown"
+    assert sensor.attributes["robot_error_code"] == 4003
+    assert sensor.attributes["station_error_code"] is None
+    assert vacuum.state == VacuumActivity.ERROR
+
+    hass.states.async_set(sensor_id("error"), "unavailable")
+    hass.states.async_set(sensor_id("station_error"), "4502")
+    sensor, vacuum = await _states(hass, entry)
+    assert sensor.state == "station_4502"
+    assert sensor.attributes["robot_error_code"] is None
+    assert sensor.attributes["station_error_code"] == 4502
+    assert vacuum.state == VacuumActivity.ERROR

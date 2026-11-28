@@ -6,7 +6,7 @@ import asyncio
 import json
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant, ServiceCall
@@ -160,15 +160,32 @@ async def test_options_flow(hass: HomeAssistant, build_device) -> None:
         result["flow_id"],
         {CONF_ROOMS: "Küche", CONF_REQUIRE_DOCKED: True},
     )
-    assert bad["errors"] == {CONF_ROOMS: "invalid_rooms"}
+    assert bad["errors"] == {CONF_ROOMS: "invalid_rooms_format"}
+    assert bad["description_placeholders"]["line"] == "1"
+
+    dup_id = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_ROOMS: "Küche=4\nEsszimmer=4", CONF_REQUIRE_DOCKED: True},
+    )
+    assert dup_id["errors"] == {CONF_ROOMS: "invalid_rooms_duplicate_id"}
+    assert dup_id["description_placeholders"]["line"] == "2"
+    assert dup_id["description_placeholders"]["id"] == "4"
 
     done = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {CONF_ROOMS: "Küche=4\nBad=7", CONF_REQUIRE_DOCKED: False},
     )
+    await hass.async_block_till_done()
     assert done["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_ROOMS] == {"Küche": 4, "Bad": 7}
     assert entry.options[CONF_REQUIRE_DOCKED] is False
+    # Entfernte Räume (3, 5, 12) haben keine verwaisten Tasten mehr in der Registry
+    registry = er.async_get(hass)
+    assert registry.async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_room_4")
+    assert registry.async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_room_7")
+    assert registry.async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_room_3") is None
+    assert registry.async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_room_5") is None
+    assert registry.async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_room_12") is None
 
 
 async def _start_learning(hass: HomeAssistant, entry, name: str, timeout: int = 10):
@@ -654,11 +671,14 @@ async def test_learn_room_rejects_multiple_rooms(
 
 async def test_forget_room(hass: HomeAssistant, build_device) -> None:
     entry, _ = await _setup(hass, build_device)
+    registry = er.async_get(hass)
+    assert registry.async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_room_4")
     await hass.services.async_call(
         DOMAIN, "forget_room", {"name": "Küche"}, blocking=True
     )
     await hass.async_block_till_done()
     assert "Küche" not in entry.options[CONF_ROOMS]
+    assert registry.async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_room_4") is None
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call(
             DOMAIN, "forget_room", {"name": "Küche"}, blocking=True
@@ -739,6 +759,212 @@ async def test_button_press_starts_room(hass: HomeAssistant, build_device) -> No
         "button", "press", {"entity_id": entity_id}, blocking=True
     )
     assert calls[-1].data["message"] == '[3, "[5]"]'
+
+
+async def test_select_unavailable_when_source_unavailable_or_missing(
+    hass: HomeAssistant, build_device
+) -> None:
+    entry, _ = await _setup(hass, build_device)
+    fan = _select(hass, entry, "fan")
+    assert hass.states.get(fan).state == "quiet"
+
+    hass.states.async_set(sensor_id("fan"), "unavailable")
+    await hass.async_block_till_done()
+    assert hass.states.get(fan).state == "unavailable"
+
+    hass.states.async_set(sensor_id("fan"), "Strong")
+    await hass.async_block_till_done()
+    assert hass.states.get(fan).state == "strong"
+
+    er.async_get(hass).async_remove(sensor_id("fan"))
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(fan).state == "unavailable"
+
+
+async def test_concurrent_start_rejected(
+    hass: HomeAssistant, build_device, fast_confirm
+) -> None:
+    _, calls = await _setup(hass, build_device, start_accepts=lambda n: False)
+    hass.states.async_set(sensor_id("mode"), "Custom")
+    first = hass.async_create_task(
+        hass.services.async_call(
+            DOMAIN, "clean_rooms", {"rooms": ["Flur"]}, blocking=True
+        )
+    )
+    await asyncio.sleep(0.05)
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(
+            DOMAIN, "clean_rooms", {"rooms": ["Küche"]}, blocking=True
+        )
+    assert err.value.translation_key == "start_in_progress"
+    with pytest.raises(ServiceValidationError) as err_floor:
+        await hass.services.async_call(DOMAIN, "clean_floor", {}, blocking=True)
+    assert err_floor.value.translation_key == "start_in_progress"
+    first.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await first
+    assert _starts(calls) == ['[3, "[5]"]']
+
+
+async def test_unload_cancels_inflight_start(
+    hass: HomeAssistant, build_device, fast_confirm
+) -> None:
+    entry, calls = await _setup(hass, build_device, start_accepts=lambda n: False)
+    hass.states.async_set(sensor_id("mode"), "Custom")
+    task = hass.async_create_task(
+        hass.services.async_call(
+            DOMAIN, "clean_rooms", {"rooms": ["Flur"]}, blocking=True
+        )
+    )
+    await asyncio.sleep(0.05)
+    assert len(_starts(calls)) == 1
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    # Abgebrochen wird nur der Start, der Aufrufer bekommt einen Fehler
+    with pytest.raises(HomeAssistantError) as err:
+        await task
+    assert err.value.translation_key == "start_cancelled"
+    await asyncio.sleep(0.25)
+    assert len(_starts(calls)) == 1
+
+
+async def test_unload_does_not_cancel_calling_task(
+    hass: HomeAssistant, build_device, fast_confirm
+) -> None:
+    """Ein Skript nach dem Start läuft weiter, auch wenn der Start abbricht."""
+    entry, _ = await _setup(hass, build_device, start_accepts=lambda n: False)
+    hass.states.async_set(sensor_id("mode"), "Custom")
+    steps: list[str] = []
+
+    async def _script() -> None:
+        try:
+            await entry.runtime_data.async_clean_rooms(["Flur"])
+        except HomeAssistantError:
+            steps.append("error")
+        steps.append("next step")
+
+    task = hass.async_create_task(_script())
+    await asyncio.sleep(0.05)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await task
+    assert steps == ["error", "next step"]
+
+
+@pytest.mark.parametrize("command", ["stop", "pause", "return_to_base"])
+async def test_stop_or_pause_cancels_inflight_start(
+    hass: HomeAssistant, build_device, fast_confirm, command: str
+) -> None:
+    """Nach Stopp/Pause wird der Start nicht erneut gesendet."""
+    entry, calls = await _setup(hass, build_device, start_accepts=lambda n: False)
+    controller = entry.runtime_data
+    hass.states.async_set(sensor_id("mode"), "Custom")
+    task = hass.async_create_task(controller.async_clean_rooms(["Flur"]))
+    await asyncio.sleep(0.05)
+    assert controller.start_in_progress
+    await controller.async_vacuum_command(command)
+    with pytest.raises(HomeAssistantError) as err:
+        await task
+    assert err.value.translation_key == "start_cancelled"
+    await asyncio.sleep(0.5)
+    assert len(_starts(calls)) == 1
+    assert not controller.start_in_progress
+
+
+async def test_stop_job_cancels_inflight_start(
+    hass: HomeAssistant, build_device, fast_confirm
+) -> None:
+    entry, calls = await _setup(hass, build_device, start_accepts=lambda n: False)
+    controller = entry.runtime_data
+    async_mock_service(hass, "button", "press")
+    hass.states.async_set(sensor_id("mode"), "Custom")
+    task = hass.async_create_task(controller.async_clean_rooms(["Flur"]))
+    await asyncio.sleep(0.05)
+    await controller.async_stop_job()
+    with pytest.raises(HomeAssistantError):
+        await task
+    await asyncio.sleep(0.5)
+    assert len(_starts(calls)) == 1
+
+
+async def test_resume_rejected_while_start_in_progress(
+    hass: HomeAssistant, build_device, fast_confirm
+) -> None:
+    entry, _ = await _setup(hass, build_device, start_accepts=lambda n: False)
+    controller = entry.runtime_data
+    hass.states.async_set(sensor_id("mode"), "Custom")
+    task = hass.async_create_task(controller.async_clean_rooms(["Flur"]))
+    await asyncio.sleep(0.05)
+    with pytest.raises(ServiceValidationError) as err:
+        await controller.async_vacuum_command("start")
+    assert err.value.translation_key == "start_in_progress"
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await hass.async_block_till_done()
+    assert not controller.start_in_progress
+
+
+async def test_start_validation_error_reaches_caller(
+    hass: HomeAssistant, build_device
+) -> None:
+    entry, _ = await _setup(hass, build_device)
+    hass.states.async_set(VACUUM, "cleaning")
+    with pytest.raises(ServiceValidationError) as err:
+        await entry.runtime_data.async_clean_floor()
+    assert err.value.translation_key == "not_docked"
+    assert not entry.runtime_data.start_in_progress
+
+
+async def test_action_only_select_follows_notify_availability(
+    hass: HomeAssistant, build_device
+) -> None:
+    entry, _ = await _setup(hass, build_device)
+    water = _select(hass, entry, "water")
+    assert hass.states.get(water).state != "unavailable"
+
+    hass.states.async_set(notify_id("water"), "unavailable")
+    await hass.async_block_till_done()
+    assert hass.states.get(water).state == "unavailable"
+
+    hass.states.async_set(notify_id("water"), "unknown")
+    await hass.async_block_till_done()
+    assert hass.states.get(water).state != "unavailable"
+
+
+async def test_sensor_select_unavailable_when_notify_unavailable(
+    hass: HomeAssistant, build_device
+) -> None:
+    entry, _ = await _setup(hass, build_device)
+    fan = _select(hass, entry, "fan")
+    hass.states.async_set(notify_id("fan"), "unavailable")
+    await hass.async_block_till_done()
+    assert hass.states.get(fan).state == "unavailable"
+    hass.states.async_set(notify_id("fan"), "unknown")
+    await hass.async_block_till_done()
+    assert hass.states.get(fan).state == "quiet"
+
+
+async def test_clean_rooms_empty_list_rejected(
+    hass: HomeAssistant, build_device
+) -> None:
+    entry, calls = await _setup(hass, build_device)
+    with pytest.raises(ServiceValidationError) as err:
+        await entry.runtime_data.async_clean_rooms([])
+    assert err.value.translation_key == "no_rooms_selected"
+    assert calls == []
+
+
+async def test_ensure_custom_mode_missing_sensor_sends_nothing(
+    hass: HomeAssistant, build_device
+) -> None:
+    entry, calls = await _setup(hass, build_device)
+    er.async_get(hass).async_remove(sensor_id("mode"))
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(
+            DOMAIN, "clean_rooms", {"rooms": ["Flur"]}, blocking=True
+        )
+    assert err.value.translation_key == "source_missing"
+    assert calls == []
 
 
 async def test_unload(hass: HomeAssistant, build_device) -> None:

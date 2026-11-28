@@ -215,7 +215,7 @@ async def test_no_source_left(hass: HomeAssistant, build_device) -> None:
     assert entities[0] == "vacuum"
     assert "notify a_17_1" in entities
     assert "sensor p_17_34" in entities
-    assert len(entities) == 16  # vacuum + 15 Pflichtrollen
+    assert len(entities) == 15  # vacuum + 14 Pflichtrollen
     assert "button a_17_3" not in entities
     assert _issue(hass, "disabled_sources", entry) is None
 
@@ -596,9 +596,10 @@ async def test_runtime_new_entity_on_device_triggers_check(
 
 
 async def test_runtime_rename_source(hass: HomeAssistant, build_device) -> None:
-    """Umbenennung einer Quelle: Prüfung läuft, nichts zu heilen, keine Meldung."""
+    """Umbenennung einer Quelle: Eintrag lädt neu, Listener folgen der neuen ID."""
     build_device()
     entry = await _setup_entry(hass, discover_sources(hass, VACUUM))
+    controller = entry.runtime_data
 
     with _count_checks() as checks, _count_updates(hass) as update:
         er.async_get(hass).async_update_entity(
@@ -608,9 +609,32 @@ async def test_runtime_rename_source(hass: HomeAssistant, build_device) -> None:
 
     assert checks.call_count == 1
     assert update.call_count == 0
+    assert entry.runtime_data is not controller  # neu geladen für neue State-Listener
     assert entry.runtime_data.entity_id("prop_task") == "sensor.renamed_task"
     assert _issue(hass, "missing_sources", entry) is None
     assert _issue(hass, "disabled_sources", entry) is None
+    # Zustandswechsel auf der umbenannten Entität kommen beim Vacuum an
+    hass.states.async_set("sensor.renamed_task", "Area Pause")
+    await hass.async_block_till_done()
+    assert hass.states.get(_own_vacuum(hass, entry)).state == "paused"
+
+
+async def test_runtime_rename_of_removed_role_does_not_reload(
+    hass: HomeAssistant, build_device
+) -> None:
+    """Ältere Einträge speichern noch prop_water_tank; dessen Umbenennung lädt nicht neu."""
+    build_device()
+    sources = discover_sources(hass, VACUUM)
+    sources["prop_water_tank"] = er.async_get(hass).async_get(sensor_id("water_tank")).id
+    entry = await _setup_entry(hass, sources)
+    controller = entry.runtime_data
+
+    er.async_get(hass).async_update_entity(
+        sensor_id("water_tank"), new_entity_id="sensor.renamed_tank"
+    )
+    await _after_cooldown(hass)
+
+    assert entry.runtime_data is controller
 
 
 # --- Gespeichertes Gerät und Entladen ------------------------------------

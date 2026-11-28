@@ -66,7 +66,11 @@
       "learning": "Starte jetzt genau diesen Raum in der App ({room}) und brich den Lauf anschließend ab."
     },
     "error": {
-      "invalid_rooms": "{error}",
+      "invalid_rooms_format": "Zeile {line}: erwartet „Name=ID“",
+      "invalid_rooms_missing_name": "Zeile {line}: Name fehlt",
+      "invalid_rooms_invalid_id": "Zeile {line}: ID muss eine ganze Zahl sein",
+      "invalid_rooms_duplicate_name": "Zeile {line}: Name „{name}“ doppelt",
+      "invalid_rooms_duplicate_id": "Zeile {line}: ID {id} doppelt",
       "empty_name": "Der Name darf nicht leer sein.",
       "learn_timeout": "Innerhalb von {seconds} Sekunden wurde in der App kein Raum gestartet.",
       "learn_not_single": "Es wurde mehr als ein Raum gestartet ({ids}). Starte genau einen Raum, um ihn anzulernen.",
@@ -317,6 +321,15 @@
     },
     "fan_speed_customised": {
       "message": "Der Reinigungsmodus ist „Personalisieren“: Der Roboter nutzt die Raumeinstellungen aus der App, die globale Saugleistung ist ohne Wirkung. Zuerst einen anderen Reinigungsmodus wählen oder das Auswahlfeld „Saugleistung“ verwenden."
+    },
+    "start_in_progress": {
+      "message": "Es läuft bereits ein Startvorgang für diesen Saugroboter."
+    },
+    "start_cancelled": {
+      "message": "Der Start wurde durch Stopp, Pause oder ein Neuladen der Integration abgebrochen."
+    },
+    "no_rooms_selected": {
+      "message": "Es wurden keine Räume angegeben."
     }
   },
   "issues": {

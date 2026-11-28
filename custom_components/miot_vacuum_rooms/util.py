@@ -60,28 +60,44 @@ def parse_clean_values(state: str | None) -> list[int] | None:
     return data
 
 
+class RoomsTextError(ValueError):
+    """Fehler beim Einlesen der Raumliste mit Übersetzungsschlüssel."""
+
+    def __init__(self, key: str, line: int, **placeholders: str) -> None:
+        self.key = key
+        self.placeholders = {"line": str(line), **placeholders}
+        super().__init__(f"line {line}: {key}")
+
+
 def parse_rooms_text(text: str) -> dict[str, int]:
     """Liest 'Name=ID' zeilenweise. Leere Zeilen und '#'-Kommentare entfallen.
 
-    Wirft ValueError mit einer verständlichen Meldung bei Fehlern.
+    Wirft RoomsTextError (ValueError) mit Übersetzungsschlüssel bei Fehlern.
     """
     rooms: dict[str, int] = {}
+    seen_ids: set[int] = set()
     for number, raw in enumerate(text.splitlines(), start=1):
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
         if "=" not in line:
-            raise ValueError(f"Zeile {number}: erwartet 'Name=ID'")
+            raise RoomsTextError("invalid_rooms_format", number)
         name, _, value = line.rpartition("=")
         name = name.strip()
         value = value.strip()
         if not name:
-            raise ValueError(f"Zeile {number}: Name fehlt")
-        if not value.isdigit():
-            raise ValueError(f"Zeile {number}: ID muss eine ganze Zahl sein")
+            raise RoomsTextError("invalid_rooms_missing_name", number)
+        if not (value.isascii() and value.isdigit()):
+            raise RoomsTextError("invalid_rooms_invalid_id", number)
         if name in rooms:
-            raise ValueError(f"Zeile {number}: Name '{name}' doppelt")
-        rooms[name] = int(value)
+            raise RoomsTextError("invalid_rooms_duplicate_name", number, name=name)
+        room_id = int(value)
+        if room_id in seen_ids:
+            raise RoomsTextError(
+                "invalid_rooms_duplicate_id", number, id=str(room_id)
+            )
+        rooms[name] = room_id
+        seen_ids.add(room_id)
     return rooms
 
 

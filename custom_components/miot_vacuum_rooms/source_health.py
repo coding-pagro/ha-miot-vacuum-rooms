@@ -187,7 +187,10 @@ def async_track_sources(hass: HomeAssistant, entry: ConfigEntry) -> CALLBACK_TYP
     ihre zuletzt bekannte Entitäts-ID), eine Endung _a_17_*/_p_17_* hat oder
     (bei "create"/"update") am bekannten Xiaomi-Gerät hängt. Ein "update"
     zählt nur, wenn disabled_by, entity_id oder device_id geändert wurde.
-    Ändert die Heilung den Eintrag, lädt ihn der Update-Listener neu.
+    Ändert die Heilung den Eintrag, lädt ihn der Update-Listener neu. Ändert
+    sich die Entitäts-ID einer Quelle (Umbenennung) oder taucht eine fehlende
+    Quelle mit gleicher Registry-ID wieder auf, wird ebenfalls neu geladen,
+    damit alle State-Listener der neuen ID folgen.
     Liefert die Funktion zum Abmelden.
     """
     registry = er.async_get(hass)
@@ -199,7 +202,12 @@ def async_track_sources(hass: HomeAssistant, entry: ConfigEntry) -> CALLBACK_TYP
         """Merkt sich Entitäts-IDs der Quellen und das Gerät."""
         nonlocal device_id
         source_entity_ids.clear()
-        for registry_id in entry.data[CONF_SOURCES].values():
+        sources: dict[str, str] = entry.data[CONF_SOURCES]
+        # Nur bekannte Rollen: ältere Einträge können entfernte Rollen
+        # (z. B. prop_water_tank) noch gespeichert haben.
+        for role in ALL_ROLES:
+            if (registry_id := sources.get(role)) is None:
+                continue
             if (registry_entry := registry.async_get(registry_id)) is not None:
                 source_entity_ids.add(registry_entry.entity_id)
         if (found := async_find_device_id(hass, entry)) is not None:
@@ -207,9 +215,13 @@ def async_track_sources(hass: HomeAssistant, entry: ConfigEntry) -> CALLBACK_TYP
 
     @callback
     def _async_check() -> None:
-        async_heal_sources(hass, entry)
+        if async_heal_sources(hass, entry):
+            return
         async_update_issues(hass, entry)
+        previous = set(source_entity_ids)
         _async_snapshot()
+        if source_entity_ids - previous:
+            hass.config_entries.async_schedule_reload(entry.entry_id)
 
     debouncer = Debouncer(
         hass,
@@ -235,7 +247,10 @@ def async_track_sources(hass: HomeAssistant, entry: ConfigEntry) -> CALLBACK_TYP
         registry_entry = registry.async_get(data["entity_id"])
         if registry_entry is None:
             return False
-        if registry_entry.id in entry.data[CONF_SOURCES].values():
+        if any(
+            entry.data[CONF_SOURCES].get(role) == registry_entry.id
+            for role in ALL_ROLES
+        ):
             return True
         return device_id is not None and registry_entry.device_id == device_id
 

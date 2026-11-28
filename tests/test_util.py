@@ -70,12 +70,23 @@ def test_rooms_text_roundtrip():
 
 
 @pytest.mark.parametrize(
-    "text",
-    ["Küche", "=4", "Küche=abc", "Küche=4\nKüche=5", "Küche=-1"],
+    ("text", "expected_key", "expected_placeholders"),
+    [
+        ("Küche", "invalid_rooms_format", {"line": "1"}),
+        ("=4", "invalid_rooms_missing_name", {"line": "1"}),
+        ("Küche=abc", "invalid_rooms_invalid_id", {"line": "1"}),
+        ("Küche=-1", "invalid_rooms_invalid_id", {"line": "1"}),
+        ("Küche=²", "invalid_rooms_invalid_id", {"line": "1"}),
+        ("Küche=4\nKüche=5", "invalid_rooms_duplicate_name", {"line": "2", "name": "Küche"}),
+        ("Küche=4\nEsszimmer=4", "invalid_rooms_duplicate_id", {"line": "2", "id": "4"}),
+    ],
 )
-def test_rooms_text_errors(text):
-    with pytest.raises(ValueError):
+def test_rooms_text_errors(text, expected_key, expected_placeholders):
+    with pytest.raises(util.RoomsTextError) as err:
         util.parse_rooms_text(text)
+    assert isinstance(err.value, ValueError)
+    assert err.value.key == expected_key
+    assert err.value.placeholders == expected_placeholders
 
 
 def test_resolve_room_ids():
