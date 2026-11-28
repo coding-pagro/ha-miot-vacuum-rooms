@@ -206,7 +206,7 @@
   "services": {
     "clean_rooms": {
       "name": "Räume reinigen",
-      "description": "Startet die Reinigung der genannten Räume. Ist „Raumeinstellungen der App verwenden“ an (Standard), wechselt der Roboter in den Modus „Personalisieren“ und es gelten die Raumeinstellungen aus der App. Die Reihenfolge der Namen ist die Reihenfolge der Reinigung. Mit „Wartezeit“ wartet die Aktion, bis der Saugroboter bereit ist, und startet nach früheren Aufrufen.",
+      "description": "Startet die Reinigung der genannten Räume. Ist „Raumeinstellungen der App verwenden“ an (Standard), wechselt der Roboter in den Modus „Personalisieren“ und es gelten die Raumeinstellungen aus der App. Werden Saugleistung, Nässe, Durchgänge, Routenpräferenz oder ein anderer Modus angegeben, gelten für diesen Lauf die globalen Einstellungen. Die Reihenfolge der Namen ist die Reihenfolge der Reinigung. Mit „Wartezeit“ wartet die Aktion, bis der Saugroboter bereit ist, und startet nach früheren Aufrufen.",
       "fields": {
         "rooms": {
           "name": "Räume",
@@ -216,6 +216,26 @@
           "name": "Wartezeit",
           "description": "0: sofort ablehnen, wenn der Saugroboter nicht bereit ist oder ein anderer Start wartet. Sonst bis zu so lange auf die Warteschlange und darauf warten, dass er bereit ist (in der Station und kein Auftrag offen, außer diese Prüfung ist abgeschaltet), dann starten."
         },
+        "mode": {
+          "name": "Reinigungsmodus",
+          "description": "Reinigungsmodus für diesen Lauf, unabhängig vom Schalter „Raumeinstellungen der App verwenden“. Bleibt danach eingestellt. „Personalisieren“ nutzt die Raumeinstellungen der App und lässt sich nicht mit Saugleistung, Nässe, Durchgängen oder Routenpräferenz kombinieren. Nötig, wenn eines dieser Felder gesetzt ist und der Roboter auf „Personalisieren“ steht."
+        },
+        "fan": {
+          "name": "Saugleistung",
+          "description": "Globale Saugleistung für diesen Lauf. Bleibt danach eingestellt."
+        },
+        "water": {
+          "name": "Nässe",
+          "description": "Globale Nässe für diesen Lauf. Bleibt danach eingestellt."
+        },
+        "count": {
+          "name": "Durchgänge",
+          "description": "Globale Anzahl der Durchgänge für diesen Lauf. Bleibt danach eingestellt."
+        },
+        "route": {
+          "name": "Routenpräferenz",
+          "description": "Globale Routenpräferenz für diesen Lauf. Bleibt danach eingestellt."
+        },
         "entry_id": {
           "name": "Saugroboter",
           "description": "Nur nötig, wenn mehrere Saugroboter eingerichtet sind."
@@ -224,11 +244,31 @@
     },
     "clean_floor": {
       "name": "Ganzes Stockwerk reinigen (ungetestet)",
-      "description": "Startet eine Reinigung des ganzen Stockwerks mit den aktuell eingestellten globalen Werten. Der Befehl ist aus dem App-Verhalten abgeleitet und noch nicht am Gerät geprüft. Mit „Wartezeit“ wartet die Aktion, bis der Saugroboter bereit ist, und startet nach früheren Aufrufen.",
+      "description": "Startet eine Reinigung des ganzen Stockwerks mit den aktuell eingestellten globalen Werten. Einzelne Werte lassen sich für diesen Lauf angeben. Der Befehl ist aus dem App-Verhalten abgeleitet und noch nicht am Gerät geprüft. Mit „Wartezeit“ wartet die Aktion, bis der Saugroboter bereit ist, und startet nach früheren Aufrufen.",
       "fields": {
         "wait": {
           "name": "Wartezeit",
           "description": "0: sofort ablehnen, wenn der Saugroboter nicht bereit ist oder ein anderer Start wartet. Sonst bis zu so lange auf die Warteschlange und darauf warten, dass er bereit ist (in der Station und kein Auftrag offen, außer diese Prüfung ist abgeschaltet), dann starten."
+        },
+        "mode": {
+          "name": "Reinigungsmodus",
+          "description": "Reinigungsmodus für diesen Lauf. Bleibt danach eingestellt. Nötig, wenn Saugleistung, Nässe, Durchgänge oder Routenpräferenz gesetzt sind und der Roboter auf „Personalisieren“ steht."
+        },
+        "fan": {
+          "name": "Saugleistung",
+          "description": "Globale Saugleistung für diesen Lauf. Bleibt danach eingestellt."
+        },
+        "water": {
+          "name": "Nässe",
+          "description": "Globale Nässe für diesen Lauf. Bleibt danach eingestellt."
+        },
+        "count": {
+          "name": "Durchgänge",
+          "description": "Globale Anzahl der Durchgänge für diesen Lauf. Bleibt danach eingestellt."
+        },
+        "route": {
+          "name": "Routenpräferenz",
+          "description": "Globale Routenpräferenz für diesen Lauf. Bleibt danach eingestellt."
         },
         "entry_id": {
           "name": "Saugroboter",
@@ -266,6 +306,45 @@
           "name": "Saugroboter",
           "description": "Nur nötig, wenn mehrere Saugroboter eingerichtet sind."
         }
+      }
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "both": "Saugen & Wischen",
+        "sweep": "Saugen",
+        "mop": "Wischen",
+        "sweep_then_mop": "Saugen und wischen",
+        "custom": "Personalisieren"
+      }
+    },
+    "fan": {
+      "options": {
+        "quiet": "Leise",
+        "standard": "Standard",
+        "strong": "Stark",
+        "max": "Max"
+      }
+    },
+    "water": {
+      "options": {
+        "low": "Niedrig",
+        "medium": "Mittel",
+        "high": "Hoch"
+      }
+    },
+    "count": {
+      "options": {
+        "once": "Einmal",
+        "twice": "Zweimal"
+      }
+    },
+    "route": {
+      "options": {
+        "fast": "Schnell",
+        "daily": "Täglich",
+        "deep": "Tief"
       }
     }
   },

@@ -19,6 +19,7 @@ The integration's UI is available in English and German.
 | Commands and values | Confirmed on a real **Jonr P20 Pro** (`xtl.vacuum.xm2216`) via the Xiaomi Home integration |
 | Room start `[3, "[ID]"]`, Customised mode | Confirmed on the device (per-room settings from the app apply) |
 | Room start with global settings (switch "Use room settings from the app" off) | Confirmed on the device |
+| Settings for a single run (`mode`, `fan`, `water`, `count`, `route` on `clean_rooms` and `clean_floor`) | Each command on its own is confirmed (see above). Sending several of them right before `start-clean` is tested in the test environment only, **not yet confirmed on the device** |
 | Integration code | Tested in a Home Assistant test environment and installed in a live instance (release 0.1.0) |
 | Whole-floor service | **Untested on the device.** The command is derived from app behaviour; the same message is reported for this model in [hass-xiaomi-miot issue 2961](https://github.com/al-one/hass-xiaomi-miot/issues/2961) |
 | Start verification with retry | In use on the device since 0.1.0. It is not known whether a retry ever happened there; the retry path itself (interval, deep-sleep behaviour) is tested in the test environment only |
@@ -96,7 +97,7 @@ data:
 - `wait: 0` (default): if the robot is not ready, the call fails at once as before (`not_docked`, `job_pending`, `vacuum_unavailable`). If another start is running or waiting, it fails with `start_busy` (or `start_in_progress` while a start is being sent).
 - `wait` > 0: the call **blocks** until the robot is ready, then starts as usual. Ready means the same as the dock check above: on its dock and no open job (with the dock check switched off, only an available vacuum). Inputs that do not depend on the robot, such as an unknown room, are still refused at once.
 - **Queue:** all starts of a vacuum run one after another, in the order of the calls: `clean_rooms`, `clean_floor`, the room buttons, the start button of the vacuum entity and `vacuum.clean_area`. A call that waits behind a start sees the job of that start as open and keeps waiting until it has finished. Only `clean_rooms` and `clean_floor` can wait; the others behave like `wait: 0`. Resuming a paused run with the start button is not queued.
-- `wait` limits only the time in the queue and the wait for the robot (one deadline from the call). After that the mode switch (up to 10 s) and the start verification (up to 3 × 25 s) can still add time. If the deadline passes first, the call fails with `wait_timeout` (or `wait_queue_timeout` if an earlier start is still ahead in the queue) and sends nothing.
+- `wait` limits only the time in the queue and the wait for the robot (one deadline from the call). After that the mode switch or the [settings for a single run](#settings-for-a-single-run) (up to 10 s for each setting that has to be confirmed) and the start verification (up to 3 × 25 s) can still add time. If the deadline passes first, the call fails with `wait_timeout` (or `wait_queue_timeout` if an earlier start is still ahead in the queue) and sends nothing.
 - If the integration is reloaded or unloaded while a call waits (saving its options also reloads it), the call fails with `wait_cancelled` and sends nothing. Waiting calls do not survive a restart of Home Assistant.
 - Stop and pause only cancel a start that is already being sent; calls waiting in the queue stay queued (so ending an open job with Stop lets the next waiting call start).
 - A queued call only sees the previous job as open once the robot reports it. Without the sensors for the start verification (job status `p_17_9`, clean values `p_17_34`), the previous start is not verified, and with the dock check switched off, waiting calls do not wait for the dock or an idle job — in both cases the next queued call can start right after it.
@@ -109,9 +110,41 @@ The switch **"Use room settings from the app"** (on the integration's device, de
 | **On** (default) | The service switches to **Customised** mode and waits up to 10 seconds for confirmation. In this mode the **per-room settings from the app** apply (suction power, water level, passes per room). The global select entities have no effect on the run. The mode stays on Customised afterwards. |
 | **Off** | The mode is **not** changed. The **global** cleaning mode, suction power, water level and passes apply to the selected rooms. If the global mode is *Customised*, the start is refused: pick another cleaning mode first. Confirmed on the device. |
 
-The switch applies to everything that cleans rooms: `clean_rooms`, the room buttons, the start button of the vacuum entity and `vacuum.clean_area`.
+The switch applies to everything that cleans rooms: `clean_rooms`, the room buttons, the start button of the vacuum entity and `vacuum.clean_area`. Only [settings for a single run](#settings-for-a-single-run) take precedence over it.
 
 Every learned room also gets a "Clean …" button that calls the same service for that one room.
+
+### Settings for a single run
+
+`clean_rooms` and `clean_floor` take optional settings for one run, for example to mop the kitchen twice after cooking:
+
+```yaml
+action: miot_vacuum_rooms.clean_rooms
+data:
+  rooms:
+    - Kitchen
+  mode: mop
+  water: high
+  count: twice
+```
+
+| Field | Values |
+|---|---|
+| `mode` | `both`, `sweep`, `mop`, `sweep_then_mop`, `custom` (`custom` only with `clean_rooms`) |
+| `fan` | `quiet`, `standard`, `strong`, `max` |
+| `water` | `low`, `medium`, `high` |
+| `count` | `once`, `twice` |
+| `route` | `fast`, `daily`, `deep` |
+
+The values have the same meaning as in the [select entities](#select-entities). Without any of these fields, both services behave as described above.
+
+- **Switch "Use room settings from the app":** with any of these fields except `mode: custom`, the **global** settings apply to this run, even if the switch is on. `mode: custom` alone uses the per-room settings from the app for this run, even if the switch is off. The switch itself is not changed, so the next start without these fields follows it again.
+- **Conflicts:** `mode: custom` cannot be combined with `fan`, `water`, `count` or `route`, and `clean_floor` does not accept it. Both are refused at once, even with `wait`. If the robot is in *Customised* mode when it is the call's turn, `fan`, `water`, `count` and `route` need a `mode` as well; otherwise the start is refused and nothing is sent.
+- **The values stay on the robot.** They are not reset after the start or at the end of the run, just as if you had changed the select entities. The "Water level" select shows a `water` value set this way at once.
+- **Order and confirmation:** once the robot is ready, the settings are sent in the order `mode`, `fan`, `water`, `count`, `route`, then the start. Settings the sensors already report are skipped. After each of the others, the integration waits up to 10 s until the sensor confirms it; if that fails, the start is aborted (`option_timeout`, or `mode_timeout` for `mode: custom`), and settings already sent stay on the robot. `water` has no sensor, so it is always sent and cannot be confirmed.
+- **With `wait`:** each call keeps its own settings. They are only sent when it is the call's turn and the robot is ready, so queued calls do not affect each other's settings before their start. But since values stay on the robot, a later call that uses the global settings also uses every value it does not set itself. `wait` only limits the time in the queue and the wait for the robot, not the confirmation of the settings.
+- The room buttons, the start button of the vacuum entity and `vacuum.clean_area` do not take these settings.
+- Sending several settings right before the start is tested in the test environment only and not yet confirmed on the device (see [Status](#status)).
 
 ## Rooms in current run
 
@@ -156,9 +189,9 @@ data:
 
 If the set of room IDs changes after you mapped the areas (learning a new room, forgetting one, or editing the IDs in the options), Home Assistant shows a repair notice. Open it and check the mapping again. Renaming a room keeps the mapping, because it is stored by room ID.
 
-**Fan speed:** there are two suction power values. The **global** one (shown and set by the fan speed of this entity and by the "Suction power" select) and the **per-room** one from the app, which Home Assistant can neither read nor set. In *Customised* mode the robot uses the per-room value, so the fan speed of this entity only matters for room cleaning when **"Use room settings from the app" is off** (see Cleaning rooms). With the switch on, it has no effect on room cleaning.
+**Fan speed:** there are two suction power values. The **global** one (shown and set by the fan speed of this entity and by the "Suction power" select) and the **per-room** one from the app, which Home Assistant can neither read nor set. In *Customised* mode the robot uses the per-room value, so the fan speed of this entity only matters for room cleaning when **"Use room settings from the app" is off** (see Cleaning rooms). With the switch on, it has no effect on room cleaning, unless a call sets global [settings for a single run](#settings-for-a-single-run).
 
-So while the cleaning mode is *Customised*, the vacuum entity **hides its fan speed** (the control disappears from the dialog and `vacuum.set_fan_speed` is refused). It comes back as soon as another cleaning mode is selected. With the switch on, every room start sets *Customised*, so in practice the fan speed only shows when you deliberately pick another mode, which is exactly when it has an effect. The "Suction power" select stays available to set the global value at any time.
+So while the cleaning mode is *Customised*, the vacuum entity **hides its fan speed** (the control disappears from the dialog and `vacuum.set_fan_speed` is refused). It comes back as soon as another cleaning mode is selected. With the switch on, every room start without global settings for a single run sets *Customised*, so in practice the fan speed only shows when you deliberately pick another mode, which is exactly when it has an effect. The "Suction power" select stays available to set the global value at any time.
 
 **Cleaning mode:** the vacuum dialog has no field for it, so the entity reports it as the attribute `cleaning_mode` (shown translated under *Attributes* in the dialog). To see and change it at a glance, put the "Cleaning mode" select next to the vacuum on your dashboard.
 
@@ -196,12 +229,12 @@ All values were confirmed on the device by switching them in the app and reading
 
 **Cleaning mode:** The app has two similar modes, "Vacuum & mop" (both at once) and "Vacuum, then mop" (value 3). The app label does not make the difference obvious, only the value does.
 
-**Water level:** The robot does not report it to Home Assistant. The entity shows the value last set *from Home Assistant*. Changes made in the app stay invisible.
+**Water level:** The robot does not report it to Home Assistant. The entity shows the value last set *from Home Assistant*, either with the select or with the `water` field of `clean_rooms` or `clean_floor`. Changes made in the app stay invisible.
 
 ## Other services
 
 - `miot_vacuum_rooms.forget_room`: remove a room and its button
-- `miot_vacuum_rooms.clean_floor`: whole floor with the global settings, **untested on the device** (message `[1, "[]"]`)
+- `miot_vacuum_rooms.clean_floor`: whole floor with the global settings (optionally with [settings for a single run](#settings-for-a-single-run)), **untested on the device** (message `[1, "[]"]`)
 
 With several vacuums, pass `entry_id` each time.
 

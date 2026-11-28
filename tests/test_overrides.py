@@ -4,15 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import json
+from pathlib import Path
 
 import pytest
+import voluptuous as vol
 from pytest_homeassistant_custom_component.common import mock_restore_cache
 
 from homeassistant.core import HomeAssistant, ServiceCall, State
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util.yaml import load_yaml_dict
 
-from custom_components.miot_vacuum_rooms.const import OVERRIDE_KEYS, SELECTS
+from custom_components.miot_vacuum_rooms import const
+from custom_components.miot_vacuum_rooms.const import DOMAIN, OVERRIDE_KEYS, SELECTS
 
 from .conftest import VACUUM, notify_id, sensor_id
 from .test_integration import _select, _setup, _starts, robot_idle
@@ -28,6 +32,8 @@ ALL_GLOBAL = {
     "route": "fast",
 }
 WATER_SELECT = "select.robbi_water_level"
+COMPONENT = Path(const.__file__).parent
+SERVICES = [("clean_rooms", {"rooms": ["Flur"]}), ("clean_floor", {})]
 
 
 def _messages(calls: list[ServiceCall]) -> list[tuple[str, str]]:
@@ -500,3 +506,158 @@ async def test_water_survives_reload(hass: HomeAssistant, build_device) -> None:
     assert controller._option_listeners["water"] == []
     await entry.runtime_data.async_clean_rooms(["Flur"], overrides={"water": "low"})
     assert hass.states.get(WATER_SELECT).state == "low"
+
+
+# --- Dienste ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("service", "data"), SERVICES)
+async def test_service_passes_overrides(
+    hass: HomeAssistant, build_device, service: str, data: dict
+) -> None:
+    _, controller, calls = await _robot_setup(hass, build_device)
+    await hass.services.async_call(
+        DOMAIN, service, {**data, **ALL_GLOBAL}, blocking=True
+    )
+    assert _messages(calls) == [
+        (notify_id("mode"), "[0]"),
+        (notify_id("fan"), "[3]"),
+        (notify_id("water"), "[2]"),
+        (notify_id("count"), "[2]"),
+        (notify_id("route"), "[0]"),
+        (notify_id("start"), FLUR if data else FLOOR),
+    ]
+    assert controller.use_app_room_settings
+    assert hass.states.get(WATER_SELECT).state == "high"
+
+
+async def test_service_custom_mode_with_switch_off(
+    hass: HomeAssistant, build_device
+) -> None:
+    _, controller, calls = await _robot_setup(hass, build_device)
+    controller.use_app_room_settings = False
+    await hass.services.async_call(
+        DOMAIN, "clean_rooms", {"rooms": ["Flur"], "mode": "custom"}, blocking=True
+    )
+    assert _messages(calls) == [
+        (notify_id("mode"), "[4]"),
+        (notify_id("start"), FLUR),
+    ]
+    assert not controller.use_app_room_settings
+
+
+@pytest.mark.parametrize(("service", "data"), SERVICES)
+async def test_service_rejects_unknown_values(
+    hass: HomeAssistant, build_device, service: str, data: dict
+) -> None:
+    _, _, calls = await _robot_setup(hass, build_device)
+    for key in OVERRIDE_KEYS:
+        for value in ("turbo", 1, None, ["max"]):
+            with pytest.raises(vol.Invalid):
+                await hass.services.async_call(
+                    DOMAIN, service, {**data, key: value}, blocking=True
+                )
+    assert calls == []
+
+
+async def test_service_floor_rejects_custom_mode(
+    hass: HomeAssistant, build_device
+) -> None:
+    _, _, calls = await _robot_setup(hass, build_device)
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(
+            DOMAIN, "clean_floor", {"mode": "custom"}, blocking=True
+        )
+    assert calls == []
+
+
+async def test_service_rooms_rejects_custom_mode_with_fan(
+    hass: HomeAssistant, build_device
+) -> None:
+    """Auch mit wait und beschäftigtem Roboter kommt der Fehler sofort."""
+    _, _, calls = await _robot_setup(hass, build_device)
+    hass.states.async_set(VACUUM, "cleaning")
+    async with asyncio.timeout(1):
+        with pytest.raises(ServiceValidationError) as err:
+            await hass.services.async_call(
+                DOMAIN,
+                "clean_rooms",
+                {"rooms": ["Flur"], "mode": "custom", "fan": "max", "wait": 60},
+                blocking=True,
+            )
+    assert err.value.translation_key == "custom_mode_with_overrides"
+    assert calls == []
+
+
+@pytest.mark.parametrize(("service", "data"), SERVICES)
+async def test_service_wait_with_overrides(
+    hass: HomeAssistant, build_device, service: str, data: dict
+) -> None:
+    """Die Einstellungen werden erst gesendet, wenn der Roboter bereit ist."""
+    _, _, calls = await _robot_setup(hass, build_device)
+    hass.states.async_set(VACUUM, "cleaning")
+    task = hass.async_create_task(
+        hass.services.async_call(
+            DOMAIN,
+            service,
+            {**data, "wait": 60, "mode": "mop", "water": "low"},
+            blocking=True,
+        )
+    )
+    await _settle()
+    assert not task.done()
+    assert calls == []
+    hass.states.async_set(VACUUM, "docked")
+    await task
+    assert _messages(calls) == [
+        (notify_id("mode"), "[2]"),
+        (notify_id("water"), "[0]"),
+        (notify_id("start"), FLUR if data else FLOOR),
+    ]
+
+
+# --- services.yaml und Übersetzungen ----------------------------------------
+
+
+def _translations(language: str) -> dict:
+    path = COMPONENT / "translations" / f"{language}.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _keys(value) -> dict | None:
+    """Nur die Schlüssel, ohne Texte."""
+    if not isinstance(value, dict):
+        return None
+    return {key: _keys(item) for key, item in value.items()}
+
+
+@pytest.mark.parametrize("service", ["clean_rooms", "clean_floor"])
+def test_service_selectors_match_selects(service: str) -> None:
+    fields = load_yaml_dict(str(COMPONENT / "services.yaml"))[service]["fields"]
+    for key in OVERRIDE_KEYS:
+        options = list(SELECTS[key]["options"])
+        if service == "clean_floor" and key == "mode":
+            options.remove("custom")
+        assert fields[key]["required"] is False
+        assert "default" not in fields[key]
+        assert fields[key]["selector"] == {
+            "select": {"translation_key": key, "options": options}
+        }
+
+
+@pytest.mark.parametrize("language", ["de", "en"])
+def test_selector_translations_match_selects(language: str) -> None:
+    translations = _translations(language)
+    assert set(translations["selector"]) == set(OVERRIDE_KEYS)
+    for key in OVERRIDE_KEYS:
+        options = translations["selector"][key]["options"]
+        assert list(options) == list(SELECTS[key]["options"])
+        assert options == translations["entity"]["select"][key]["state"]
+        for service in ("clean_rooms", "clean_floor"):
+            field = translations["services"][service]["fields"][key]
+            assert field["name"] == translations["entity"]["select"][key]["name"]
+            assert field["description"]
+
+
+def test_translations_have_the_same_keys() -> None:
+    assert _keys(_translations("de")) == _keys(_translations("en"))
