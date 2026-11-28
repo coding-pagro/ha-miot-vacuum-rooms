@@ -66,7 +66,11 @@
       "learning": "Start exactly this room in the app now ({room}), then cancel the run."
     },
     "error": {
-      "invalid_rooms": "{error}",
+      "invalid_rooms_format": "Line {line}: expected \"Name=ID\"",
+      "invalid_rooms_missing_name": "Line {line}: name is missing",
+      "invalid_rooms_invalid_id": "Line {line}: ID must be a whole number",
+      "invalid_rooms_duplicate_name": "Line {line}: duplicate name \"{name}\"",
+      "invalid_rooms_duplicate_id": "Line {line}: duplicate ID {id}",
       "empty_name": "The name must not be empty.",
       "learn_timeout": "No room was started in the app within {seconds} seconds.",
       "learn_not_single": "More than one room was started ({ids}). Start exactly one room to learn it.",

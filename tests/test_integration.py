@@ -160,7 +160,16 @@ async def test_options_flow(hass: HomeAssistant, build_device) -> None:
         result["flow_id"],
         {CONF_ROOMS: "Küche", CONF_REQUIRE_DOCKED: True},
     )
-    assert bad["errors"] == {CONF_ROOMS: "invalid_rooms"}
+    assert bad["errors"] == {CONF_ROOMS: "invalid_rooms_format"}
+    assert bad["description_placeholders"]["line"] == "1"
+
+    dup_id = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_ROOMS: "Küche=4\nEsszimmer=4", CONF_REQUIRE_DOCKED: True},
+    )
+    assert dup_id["errors"] == {CONF_ROOMS: "invalid_rooms_duplicate_id"}
+    assert dup_id["description_placeholders"]["line"] == "2"
+    assert dup_id["description_placeholders"]["id"] == "4"
 
     done = await hass.config_entries.options.async_configure(
         result["flow_id"],
