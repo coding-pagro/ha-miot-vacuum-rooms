@@ -321,6 +321,12 @@
     },
     "fan_speed_customised": {
       "message": "Der Reinigungsmodus ist „Personalisieren“: Der Roboter nutzt die Raumeinstellungen aus der App, die globale Saugleistung ist ohne Wirkung. Zuerst einen anderen Reinigungsmodus wählen oder das Auswahlfeld „Saugleistung“ verwenden."
+    },
+    "start_in_progress": {
+      "message": "Es läuft bereits ein Startvorgang für diesen Saugroboter."
+    },
+    "no_rooms_selected": {
+      "message": "Es wurden keine Räume angegeben."
     }
   },
   "issues": {

@@ -782,6 +782,73 @@ async def test_select_unavailable_when_source_unavailable_or_missing(
     assert hass.states.get(fan).state == "unavailable"
 
 
+async def test_concurrent_start_rejected(
+    hass: HomeAssistant, build_device, fast_confirm
+) -> None:
+    _, calls = await _setup(hass, build_device, start_accepts=lambda n: False)
+    hass.states.async_set(sensor_id("mode"), "Custom")
+    first = hass.async_create_task(
+        hass.services.async_call(
+            DOMAIN, "clean_rooms", {"rooms": ["Flur"]}, blocking=True
+        )
+    )
+    await asyncio.sleep(0.05)
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(
+            DOMAIN, "clean_rooms", {"rooms": ["Küche"]}, blocking=True
+        )
+    assert err.value.translation_key == "start_in_progress"
+    with pytest.raises(ServiceValidationError) as err_floor:
+        await hass.services.async_call(DOMAIN, "clean_floor", {}, blocking=True)
+    assert err_floor.value.translation_key == "start_in_progress"
+    first.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await first
+    assert _starts(calls) == ['[3, "[5]"]']
+
+
+async def test_unload_cancels_inflight_start(
+    hass: HomeAssistant, build_device, fast_confirm
+) -> None:
+    entry, calls = await _setup(hass, build_device, start_accepts=lambda n: False)
+    hass.states.async_set(sensor_id("mode"), "Custom")
+    task = hass.async_create_task(
+        hass.services.async_call(
+            DOMAIN, "clean_rooms", {"rooms": ["Flur"]}, blocking=True
+        )
+    )
+    await asyncio.sleep(0.05)
+    assert len(_starts(calls)) == 1
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await asyncio.sleep(0.25)
+    assert len(_starts(calls)) == 1
+
+
+async def test_clean_rooms_empty_list_rejected(
+    hass: HomeAssistant, build_device
+) -> None:
+    entry, calls = await _setup(hass, build_device)
+    with pytest.raises(ServiceValidationError) as err:
+        await entry.runtime_data.async_clean_rooms([])
+    assert err.value.translation_key == "no_rooms_selected"
+    assert calls == []
+
+
+async def test_ensure_custom_mode_missing_sensor_sends_nothing(
+    hass: HomeAssistant, build_device
+) -> None:
+    entry, calls = await _setup(hass, build_device)
+    er.async_get(hass).async_remove(sensor_id("mode"))
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(
+            DOMAIN, "clean_rooms", {"rooms": ["Flur"]}, blocking=True
+        )
+    assert err.value.translation_key == "source_missing"
+    assert calls == []
+
+
 async def test_unload(hass: HomeAssistant, build_device) -> None:
     entry, _ = await _setup(hass, build_device)
     assert await hass.config_entries.async_unload(entry.entry_id)

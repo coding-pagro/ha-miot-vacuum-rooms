@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 import logging
-from collections.abc import Callable
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant, callback
@@ -125,6 +127,29 @@ class VacuumController:
         # seinen letzten Zustand beim Start wieder her (nicht in den Optionen,
         # sonst würde jedes Umschalten den Eintrag neu laden).
         self.use_app_room_settings: bool = True
+        self._start_lock = asyncio.Lock()
+        self._active_start: asyncio.Task[Any] | None = None
+
+    @callback
+    def async_cancel_start(self) -> None:
+        """Bricht einen laufenden Startvorgang beim Entladen oder Neuladen ab."""
+        task = self._active_start
+        if task is not None and not task.done():
+            task.cancel()
+
+    @asynccontextmanager
+    async def _async_start_guard(self) -> AsyncIterator[None]:
+        """Verhindert parallele Startvorgänge und erlaubt Abbruch beim Entladen."""
+        if self._start_lock.locked():
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="start_in_progress"
+            )
+        async with self._start_lock:
+            self._active_start = asyncio.current_task()
+            try:
+                yield
+            finally:
+                self._active_start = None
 
     # --- Konfiguration -------------------------------------------------
 
@@ -248,39 +273,46 @@ class VacuumController:
         task = self.state("prop_task")
         return task is not None and task.endswith(TASK_PAUSE_SUFFIX)
 
+    def _error_code(self, role: str) -> int | None:
+        value = self.state(role)
+        if value in _UNAVAILABLE:
+            return None
+        try:
+            return int(float(value))
+        except (ValueError, OverflowError):
+            return None
+
     @property
-    def problem(self) -> tuple[str, int, int] | None:
+    def problem(self) -> tuple[str, int | None, int | None] | None:
         """Aktuelles Problem als (Schlüssel, Roboter-Code, Stations-Code).
 
-        None, wenn eine Quelle fehlt oder nicht verfügbar ist. Schlüssel
-        "none" heißt: beide Codes sind 0.
+        Ein aktiver Fehlercode wird auch dann gemeldet, wenn die andere Quelle
+        nicht verfügbar ist. Ohne aktiven Fehler liefert fehlende oder nicht
+        verfügbare Quelle None. Schlüssel "none" heißt: beide Codes sind 0.
         """
-        codes: list[int] = []
-        for role in ("prop_error", "prop_station_error"):
-            value = self.state(role)
-            if value in _UNAVAILABLE:
-                return None
-            try:
-                codes.append(int(float(value)))
-            except (ValueError, OverflowError):
-                return None
-        robot, station = codes
+        robot = self._error_code("prop_error")
+        station = self._error_code("prop_station_error")
         if robot:
-            key = ROBOT_ERROR_CODES.get(robot, PROBLEM_ROBOT_UNKNOWN)
-        elif station:
-            key = STATION_ERROR_CODES.get(station, PROBLEM_STATION_UNKNOWN)
-        else:
-            key = PROBLEM_NONE
-        return key, robot, station
+            return ROBOT_ERROR_CODES.get(robot, PROBLEM_ROBOT_UNKNOWN), robot, station
+        if station:
+            return (
+                STATION_ERROR_CODES.get(station, PROBLEM_STATION_UNKNOWN),
+                robot,
+                station,
+            )
+        if robot is None or station is None:
+            return None
+        return PROBLEM_NONE, robot, station
 
     async def _async_ensure_custom_mode(self) -> None:
         target = SELECTS["mode"]["options"][MODE_CUSTOM][1]
         if self.state("prop_mode") == target:
             return
+        mode_entity = self._require_entity_id("prop_mode")
         await self.async_set_option("mode", MODE_CUSTOM)
         reached = await async_wait_for_state(
             self.hass,
-            self._require_entity_id("prop_mode"),
+            mode_entity,
             lambda value: value == target,
             WAIT_MODE_SECONDS,
         )
@@ -305,6 +337,10 @@ class VacuumController:
         (am Gerät ungetestet). Die Reihenfolge der Namen bestimmt die
         Reihenfolge der IDs in der Liste.
         """
+        if not names:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="no_rooms_selected"
+            )
         try:
             room_ids = resolve_room_ids(self.rooms, names)
         except KeyError as err:
@@ -313,12 +349,13 @@ class VacuumController:
                 translation_key="unknown_room",
                 translation_placeholders={"room": str(err.args[0])},
             ) from err
-        self._check_ready()
-        if self.use_app_room_settings:
-            await self._async_ensure_custom_mode()
-        else:
-            self._check_global_mode()
-        await self._async_start_verified(CLEAN_TYPE_AREA, room_ids)
+        async with self._async_start_guard():
+            self._check_ready()
+            if self.use_app_room_settings:
+                await self._async_ensure_custom_mode()
+            else:
+                self._check_global_mode()
+            await self._async_start_verified(CLEAN_TYPE_AREA, room_ids)
 
     async def async_clean_floor(self) -> None:
         """Startet eine Reinigung des ganzen Stockwerks.
@@ -326,8 +363,9 @@ class VacuumController:
         UNGETESTET: Die Nachricht [1, "[]"] ist aus dem Zustand abgeleitet,
         den die App beim Start meldet (Full Clean, clean-values = []).
         """
-        self._check_ready()
-        await self._async_start_verified(CLEAN_TYPE_FULL, None)
+        async with self._async_start_guard():
+            self._check_ready()
+            await self._async_start_verified(CLEAN_TYPE_FULL, None)
 
     async def _async_start_verified(
         self, clean_type: int, room_ids: list[int] | None

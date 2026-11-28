@@ -321,6 +321,12 @@
     },
     "fan_speed_customised": {
       "message": "The cleaning mode is Customised: the robot uses the per-room settings from the app, so the global fan speed has no effect. Choose another cleaning mode first, or use the \"Suction power\" select."
+    },
+    "start_in_progress": {
+      "message": "A start is already in progress for this vacuum."
+    },
+    "no_rooms_selected": {
+      "message": "No rooms were selected."
     }
   },
   "issues": {

@@ -449,6 +449,15 @@ async def test_clean_segments_unknown_id(hass: HomeAssistant, build_device) -> N
     assert calls == []
 
 
+async def test_clean_segments_empty_list(hass: HomeAssistant, build_device) -> None:
+    entry, calls = await _setup(hass, build_device)
+    entity = hass.data[VACUUM_DOMAIN].get_entity(_vacuum(hass, entry))
+    with pytest.raises(ServiceValidationError) as err:
+        await entity.async_clean_segments([])
+    assert err.value.translation_key == "no_rooms_selected"
+    assert calls == []
+
+
 async def test_clean_area_requires_dock(hass: HomeAssistant, build_device) -> None:
     entry, calls = await _setup(hass, build_device)
     entity_id = _vacuum(hass, entry)

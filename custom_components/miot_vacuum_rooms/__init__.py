@@ -40,8 +40,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: MiotVacuumConfigEntry) -
     # Xiaomi Home oder für Rollen, die nach der Einrichtung dazukamen).
     async_heal_sources(hass, entry)
     async_update_issues(hass, entry)
-    entry.runtime_data = VacuumController(hass, entry)
+    controller = VacuumController(hass, entry)
+    entry.runtime_data = controller
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(controller.async_cancel_start)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     entry.async_on_unload(async_track_sources(hass, entry))
     return True
