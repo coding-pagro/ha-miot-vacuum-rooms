@@ -342,6 +342,9 @@
     "wait_timeout": {
       "message": "Der Saugroboter war nach {seconds} s noch nicht bereit (Zustand, Auftragsstatus: {reason}). Start abgebrochen."
     },
+    "wait_queue_timeout": {
+      "message": "Ein früherer Start war nach {seconds} s noch vor diesem in der Warteschlange (Zustand, Auftragsstatus: {reason}). Start abgebrochen."
+    },
     "wait_cancelled": {
       "message": "Das Warten auf den Start wurde abgebrochen, weil die Integration entladen oder neu geladen wurde. Es wurde kein Start gesendet."
     },

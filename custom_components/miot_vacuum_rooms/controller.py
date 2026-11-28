@@ -131,6 +131,8 @@ class VacuumController:
         # (nach dem Warten), nur sie brechen Stopp und Pause ab.
         self._start_lock = asyncio.Lock()
         self._jobs: set[asyncio.Task[None]] = set()
+        self._shutdown_jobs: set[asyncio.Task[None]] = set()
+        self._sent_jobs: set[asyncio.Task[None]] = set()
         self._active_start: asyncio.Task[None] | None = None
         self._unloaded = False
 
@@ -165,7 +167,8 @@ class VacuumController:
         sendet keinen Start. Ist der Start schon gesendet, gilt start_cancelled.
         """
         self._unloaded = True
-        for job in self._jobs:
+        for job in list(self._jobs):
+            self._shutdown_jobs.add(job)
             job.cancel()
 
     @callback
@@ -179,11 +182,26 @@ class VacuumController:
                 translation_domain=DOMAIN, translation_key="start_in_progress"
             )
 
-    def _check_not_unloaded(self) -> None:
-        if self._unloaded:
+    def _busy_error(self) -> ServiceValidationError:
+        key = "start_in_progress" if self.start_in_progress else "start_busy"
+        return ServiceValidationError(translation_domain=DOMAIN, translation_key=key)
+
+    def _check_not_unloaded(self, task: asyncio.Task[None] | None = None) -> None:
+        if self._unloaded or (task is not None and task in self._shutdown_jobs):
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="wait_cancelled"
             )
+
+    @callback
+    def _on_job_done(self, finished: asyncio.Task[None]) -> None:
+        self._jobs.discard(finished)
+        if self._active_start is finished:
+            self._active_start = None
+
+    @staticmethod
+    def _consume_exception(finished: asyncio.Task[None]) -> None:
+        if not finished.cancelled():
+            finished.exception()
 
     async def _async_run_start(
         self, clean_type: int, room_ids: list[int] | None, wait: float
@@ -196,31 +214,54 @@ class VacuumController:
         HomeAssistantError statt CancelledError.
         """
         if wait <= 0 and self._start_busy:
-            self._check_no_start()
-            raise ServiceValidationError(
-                translation_domain=DOMAIN, translation_key="start_busy"
-            )
+            raise self._busy_error()
         self._check_not_unloaded()
         task = self.hass.async_create_task(
             self._async_job(clean_type, room_ids, wait), f"{DOMAIN} start"
         )
         self._jobs.add(task)
-        task.add_done_callback(self._jobs.discard)
+        if wait <= 0 and self._active_start is None:
+            self._active_start = task
+        task.add_done_callback(self._on_job_done)
         try:
             await asyncio.wait([task])
         except asyncio.CancelledError:
             task.cancel()
-            task.add_done_callback(
-                lambda finished: (
-                    finished.exception() if not finished.cancelled() else None
-                )
-            )
+            # Wartende Jobs haben nur lokale asyncio-Waits und geben Lock und
+            # Listener sofort frei; laufende Starts könnten in notify hängen.
+            if task is not self._active_start:
+                try:
+                    await asyncio.wait([task])
+                except asyncio.CancelledError:
+                    pass
+            if task.done():
+                self._on_job_done(task)
+                self._consume_exception(task)
+                self._shutdown_jobs.discard(task)
+                self._sent_jobs.discard(task)
+            else:
+
+                def _cleanup(finished: asyncio.Task[None]) -> None:
+                    self._consume_exception(finished)
+                    self._shutdown_jobs.discard(finished)
+                    self._sent_jobs.discard(finished)
+
+                task.add_done_callback(_cleanup)
             raise
-        if task.cancelled():
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="start_cancelled"
-            )
-        task.result()
+        try:
+            if task.cancelled():
+                key = (
+                    "wait_cancelled"
+                    if task in self._shutdown_jobs and task not in self._sent_jobs
+                    else "start_cancelled"
+                )
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN, translation_key=key
+                )
+            task.result()
+        finally:
+            self._shutdown_jobs.discard(task)
+            self._sent_jobs.discard(task)
 
     async def _async_job(
         self, clean_type: int, room_ids: list[int] | None, wait: float
@@ -228,51 +269,49 @@ class VacuumController:
         """Wartet auf Lock und Bereitschaft (eine Frist), dann der Start."""
         loop = self.hass.loop
         deadline = loop.time() + wait
-        sent = False
-        try:
-            if wait > 0:
-                try:
-                    async with asyncio.timeout_at(deadline):
-                        await self._start_lock.acquire()
-                except TimeoutError:
-                    raise self._wait_timeout(wait) from None
-            else:
-                await self._start_lock.acquire()
+        current = asyncio.current_task()
+        assert current is not None
+        if wait > 0:
             try:
-                # Schleife: der Zustand kann sich zwischen der Meldung und dem
-                # Weiterlaufen dieser Task noch einmal ändern.
-                while wait > 0 and not self._is_ready():
-                    if not await async_wait_until(
-                        self.hass,
-                        [
-                            entity_id
-                            for role in ("vacuum", "prop_task")
-                            if (entity_id := self.entity_id(role)) is not None
-                        ],
-                        self._is_ready,
-                        max(0.0, deadline - loop.time()),
-                    ):
-                        raise self._wait_timeout(wait)
-                self._active_start = asyncio.current_task()
-                self._check_ready()
-                if room_ids is not None:
-                    if self.use_app_room_settings:
-                        await self._async_ensure_custom_mode()
-                    else:
-                        self._check_global_mode()
-                self._check_not_unloaded()
-                sent = True
-                await self._async_start_verified(clean_type, room_ids)
-            finally:
-                if self._active_start is asyncio.current_task():
-                    self._active_start = None
-                self._start_lock.release()
-        except asyncio.CancelledError:
-            if self._unloaded and not sent:
-                raise HomeAssistantError(
-                    translation_domain=DOMAIN, translation_key="wait_cancelled"
-                ) from None
-            raise
+                async with asyncio.timeout_at(deadline):
+                    await self._start_lock.acquire()
+            except TimeoutError:
+                raise self._wait_timeout(wait, queued=True) from None
+        else:
+            try:
+                async with asyncio.timeout(0):
+                    await self._start_lock.acquire()
+            except TimeoutError:
+                raise self._busy_error() from None
+        try:
+            # Schleife: der Zustand kann sich zwischen der Meldung und dem
+            # Weiterlaufen dieser Task noch einmal ändern.
+            while wait > 0 and not self._is_ready():
+                if not await async_wait_until(
+                    self.hass,
+                    [
+                        entity_id
+                        for role in ("vacuum", "prop_task")
+                        if (entity_id := self.entity_id(role)) is not None
+                    ],
+                    self._is_ready,
+                    max(0.0, deadline - loop.time()),
+                ):
+                    raise self._wait_timeout(wait)
+            self._active_start = current
+            self._check_ready()
+            if room_ids is not None:
+                if self.use_app_room_settings:
+                    await self._async_ensure_custom_mode()
+                else:
+                    self._check_global_mode()
+            self._check_not_unloaded(current)
+            self._sent_jobs.add(current)
+            await self._async_start_verified(clean_type, room_ids)
+        finally:
+            if self._active_start is current:
+                self._active_start = None
+            self._start_lock.release()
 
     def _is_ready(self) -> bool:
         try:
@@ -281,11 +320,13 @@ class VacuumController:
             return False
         return True
 
-    def _wait_timeout(self, wait: float) -> HomeAssistantError:
+    def _wait_timeout(
+        self, wait: float, *, queued: bool = False
+    ) -> HomeAssistantError:
         reason = f"{self.state('vacuum')}, {self.state('prop_task')}"
         return HomeAssistantError(
             translation_domain=DOMAIN,
-            translation_key="wait_timeout",
+            translation_key="wait_queue_timeout" if queued else "wait_timeout",
             translation_placeholders={"seconds": str(int(wait)), "reason": reason},
         )
 

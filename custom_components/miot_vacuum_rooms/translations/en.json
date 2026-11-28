@@ -342,6 +342,9 @@
     "wait_timeout": {
       "message": "The vacuum was still not ready after {seconds} s (state, job status: {reason}). Start aborted."
     },
+    "wait_queue_timeout": {
+      "message": "An earlier start was still ahead in the queue after {seconds} s (state, job status: {reason}). Start aborted."
+    },
     "wait_cancelled": {
       "message": "Waiting for the start was cancelled because the integration was unloaded or reloaded. No start was sent."
     },

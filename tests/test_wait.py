@@ -197,8 +197,7 @@ async def test_busy_without_wait_rejected(hass: HomeAssistant, build_device) -> 
     waiting.cancel()
     with pytest.raises(asyncio.CancelledError):
         await waiting
-    await _settle()
-    # Danach ist die Warteschlange frei: wait = 0 meldet wieder den Zustand
+    # Nach Abbruch eines wartenden Aufrufs ist die Warteschlange sofort frei
     with pytest.raises(ServiceValidationError) as err_state:
         await controller.async_clean_floor()
     assert err_state.value.translation_key == "not_docked"
@@ -216,7 +215,7 @@ async def test_timeout_while_waiting_for_lock(
     behind = hass.async_create_task(
         controller.async_clean_rooms(["Küche"], wait=60)
     )
-    await _expect_error(queued, "wait_timeout")
+    await _expect_error(queued, "wait_queue_timeout")
     assert not holder.done()
     _robot_ready(hass)
     await holder
@@ -226,6 +225,25 @@ async def test_timeout_while_waiting_for_lock(
     assert _starts(calls) == [FLUR, KUECHE]
 
 
+async def test_queue_timeout_while_earlier_start_in_progress(
+    hass: HomeAssistant, build_device
+) -> None:
+    """Blockiert ein aktiver Start bei bereitem Roboter, meldet Timeout die Warteschlange."""
+    _, controller, calls = await _ready_setup(
+        hass, build_device, start_accepts=lambda n: False
+    )
+    _robot_ready(hass)
+    holder = hass.async_create_task(controller.async_clean_rooms(["Flur"], wait=60))
+    await _settle()
+    queued = hass.async_create_task(controller.async_clean_floor(wait=0.1))
+    err = await _expect_error(queued, "wait_queue_timeout")
+    assert err.translation_placeholders == {"seconds": "0", "reason": "docked, Idle"}
+    holder.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await holder
+    assert _starts(calls) == [FLUR]
+
+
 async def test_shared_deadline_for_lock_and_ready(
     hass: HomeAssistant, build_device
 ) -> None:
@@ -233,13 +251,14 @@ async def test_shared_deadline_for_lock_and_ready(
     _, controller, calls = await _ready_setup(hass, build_device)
     loop = asyncio.get_running_loop()
     holder = hass.async_create_task(controller.async_clean_rooms(["Flur"], wait=1))
-    await asyncio.sleep(0)
+    await _settle()
+    assert controller._start_lock.locked()
     begin = loop.time()
     queued = hass.async_create_task(controller.async_clean_floor(wait=1.5))
     await _expect_error(holder, "wait_timeout")
     await _expect_error(queued, "wait_timeout")
     elapsed = loop.time() - begin
-    # Getrennte Fristen ergäben 2,5 s
+    # Getrennte Fristen ergäben ~2,45 s
     assert 1.4 <= elapsed < 2.2
     assert _starts(calls) == []
 
@@ -479,14 +498,36 @@ async def test_failed_unload_accepts_starts_again(
     hass: HomeAssistant, build_device, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     entry, controller, calls = await _ready_setup(hass, build_device)
+    waiting = hass.async_create_task(
+        controller.async_clean_rooms(["Flur"], wait=60)
+    )
+    await _settle()
 
     async def _fail(*args, **kwargs):
         return False
 
     monkeypatch.setattr(hass.config_entries, "async_unload_platforms", _fail)
     assert not await hass.config_entries.async_unload(entry.entry_id)
+    await _expect_error(waiting, "wait_cancelled")
     _robot_ready(hass)
     await controller.async_clean_rooms(["Flur"], wait=60)
+    assert _starts(calls) == [FLUR]
+
+
+async def test_wait_rechecks_readiness_when_state_flips_back(
+    hass: HomeAssistant, build_device
+) -> None:
+    """Ändert sich der Zustand direkt nach dem Aufwachen zurück, wird weitergewartet."""
+    _, controller, calls = await _ready_setup(hass, build_device)
+    task = hass.async_create_task(controller.async_clean_rooms(["Flur"], wait=60))
+    await _settle()
+    _robot_ready(hass)
+    _robot_busy(hass)
+    await _settle()
+    assert not task.done()
+    assert _starts(calls) == []
+    _robot_ready(hass)
+    await task
     assert _starts(calls) == [FLUR]
 
 
@@ -524,9 +565,9 @@ async def test_room_button_busy_while_a_call_waits(
             "button", "press", {"entity_id": button}, blocking=True
         )
     assert err.value.translation_key == "start_busy"
-    with pytest.raises(ServiceValidationError) as err_area:
+    with pytest.raises(ServiceValidationError) as err_start:
         await _call(hass, "start", _vacuum(hass, entry))
-    assert err_area.value.translation_key == "start_busy"
+    assert err_start.value.translation_key == "start_busy"
     waiting.cancel()
     with pytest.raises(asyncio.CancelledError):
         await waiting
