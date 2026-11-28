@@ -166,9 +166,17 @@ async def test_options_flow(hass: HomeAssistant, build_device) -> None:
         result["flow_id"],
         {CONF_ROOMS: "Küche=4\nBad=7", CONF_REQUIRE_DOCKED: False},
     )
+    await hass.async_block_till_done()
     assert done["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_ROOMS] == {"Küche": 4, "Bad": 7}
     assert entry.options[CONF_REQUIRE_DOCKED] is False
+    # Entfernte Räume (3, 5, 12) haben keine verwaisten Tasten mehr in der Registry
+    registry = er.async_get(hass)
+    assert registry.async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_room_4")
+    assert registry.async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_room_7")
+    assert registry.async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_room_3") is None
+    assert registry.async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_room_5") is None
+    assert registry.async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_room_12") is None
 
 
 async def _start_learning(hass: HomeAssistant, entry, name: str, timeout: int = 10):
@@ -654,11 +662,14 @@ async def test_learn_room_rejects_multiple_rooms(
 
 async def test_forget_room(hass: HomeAssistant, build_device) -> None:
     entry, _ = await _setup(hass, build_device)
+    registry = er.async_get(hass)
+    assert registry.async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_room_4")
     await hass.services.async_call(
         DOMAIN, "forget_room", {"name": "Küche"}, blocking=True
     )
     await hass.async_block_till_done()
     assert "Küche" not in entry.options[CONF_ROOMS]
+    assert registry.async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_room_4") is None
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call(
             DOMAIN, "forget_room", {"name": "Küche"}, blocking=True
