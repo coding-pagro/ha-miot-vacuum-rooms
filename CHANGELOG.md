@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.2.0](https://github.com/coding-pagro/ha-miot-vacuum-rooms/compare/v0.1.0...v0.2.0) (2026-11-28)
+
+
+### Features
+
+* **controller:** queue starts and wait for readiness ([b7b731c](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/b7b731c5cf2b76038adf82d16983704f8d2b3a1a))
+* **services:** add wait field to clean_rooms and clean_floor ([bc92f48](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/bc92f4832b413dfe3532c866b5b54b3573e82a89))
+
+
+### Bug Fixes
+
+* **button:** remove orphaned room buttons when rooms change ([5d8ad92](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/5d8ad927672a4a73f61b39f849f6cf22a5b99533))
+* consume cancelled start task exceptions and filter known roles ([131d82e](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/131d82ecc5daa7471788e994ff11dfdc002e9812))
+* **controller:** address follow-up review findings ([36e53cb](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/36e53cb60f99b4399901b55a83fd8d9a658539e0))
+* **controller:** guard concurrent starts, empty room lists, and partial errors ([b30350b](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/b30350bff83eae06322e9b57a02ff055dfc0f61a))
+* **controller:** run starts in their own task and cancel them on stop ([2f87d67](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/2f87d679d2452cfd9ef7f75c19a35755a828ed8d))
+* **discovery:** drop unused prop_water_tank required role ([b991b63](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/b991b63d268122af1ebd6c65586f045e79dca917))
+* **options:** reject duplicate room IDs and translate room list errors ([654bd35](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/654bd35caa677d0d8bc38ad4f2807148c186d5cc))
+* resolve code review findings ([26429d3](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/26429d3d35164be63ec80c995f98a224ba465335))
+* Review-Befunde ([0095c51](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/0095c51eb7d84d3a3849f520247963bf18f5bd2e))
+* **select:** mark select entities unavailable when source is unavailable ([9348a6c](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/9348a6cdea2974c9a6d7b40d1fec9c6373d7392a))
+* **source_health:** reload entry when source entities are renamed ([96aad07](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/96aad075fd02885ef9040b382fdd166826baa871))
+
 ## [0.1.0](https://github.com/coding-pagro/ha-miot-vacuum-rooms/compare/v0.1.0...v0.1.0) (2026-11-08)
 
 
