@@ -596,9 +596,10 @@ async def test_runtime_new_entity_on_device_triggers_check(
 
 
 async def test_runtime_rename_source(hass: HomeAssistant, build_device) -> None:
-    """Umbenennung einer Quelle: Prüfung läuft, nichts zu heilen, keine Meldung."""
+    """Umbenennung einer Quelle: Eintrag lädt neu, Listener folgen der neuen ID."""
     build_device()
     entry = await _setup_entry(hass, discover_sources(hass, VACUUM))
+    controller = entry.runtime_data
 
     with _count_checks() as checks, _count_updates(hass) as update:
         er.async_get(hass).async_update_entity(
@@ -608,9 +609,14 @@ async def test_runtime_rename_source(hass: HomeAssistant, build_device) -> None:
 
     assert checks.call_count == 1
     assert update.call_count == 0
+    assert entry.runtime_data is not controller  # neu geladen für neue State-Listener
     assert entry.runtime_data.entity_id("prop_task") == "sensor.renamed_task"
     assert _issue(hass, "missing_sources", entry) is None
     assert _issue(hass, "disabled_sources", entry) is None
+    # Zustandswechsel auf der umbenannten Entität kommen beim Vacuum an
+    hass.states.async_set("sensor.renamed_task", "Area Pause")
+    await hass.async_block_till_done()
+    assert hass.states.get(_own_vacuum(hass, entry)).state == "paused"
 
 
 # --- Gespeichertes Gerät und Entladen ------------------------------------
