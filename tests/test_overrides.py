@@ -356,6 +356,43 @@ async def test_stop_while_option_is_unconfirmed(
     assert not controller._start_lock.locked()
 
 
+@pytest.mark.parametrize("target", ["rooms", "floor"])
+@pytest.mark.parametrize(
+    ("vacuum", "task_state", "key"),
+    [
+        ("cleaning", "Area Clean", "not_docked"),
+        ("docked", "Area Pause", "job_pending"),
+        ("unavailable", "unavailable", "vacuum_unavailable"),
+    ],
+)
+async def test_not_ready_after_confirmation_sends_no_start(
+    hass: HomeAssistant,
+    build_device,
+    target: str,
+    vacuum: str,
+    task_state: str,
+    key: str,
+) -> None:
+    """Während der Bestätigung beginnt ein fremder Auftrag oder der Roboter fällt aus."""
+    _, controller, calls = await _robot_setup(
+        hass, build_device, follows=lambda option_key: option_key != "fan"
+    )
+    task = hass.async_create_task(
+        _clean(controller, target, wait=60, overrides={"fan": "max"})
+    )
+    await _settle()
+    assert _messages(calls) == [(notify_id("fan"), "[3]")]
+    hass.states.async_set(VACUUM, vacuum)
+    hass.states.async_set(sensor_id("task"), task_state)
+    hass.states.async_set(sensor_id("fan"), "Max")
+    with pytest.raises(ServiceValidationError) as err:
+        async with asyncio.timeout(1):
+            await task
+    assert err.value.translation_key == key
+    assert _messages(calls) == [(notify_id("fan"), "[3]")]
+    assert not controller._start_lock.locked()
+
+
 async def test_unload_while_option_is_unconfirmed(
     hass: HomeAssistant, build_device
 ) -> None:

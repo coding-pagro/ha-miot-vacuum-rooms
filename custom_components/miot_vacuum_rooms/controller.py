@@ -320,6 +320,9 @@ class VacuumController:
             self._check_ready()
             if overrides:
                 await self._async_apply_overrides(overrides)
+                # Die Bestätigungen können dauern, inzwischen kann z. B. in
+                # der App ein anderer Auftrag gestartet worden sein.
+                self._check_ready()
             elif room_ids is not None:
                 if self.use_app_room_settings:
                     await self._async_ensure_option(ATTR_MODE, MODE_CUSTOM)
