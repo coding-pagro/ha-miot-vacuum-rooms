@@ -619,7 +619,6 @@ async def test_runtime_rename_source(hass: HomeAssistant, build_device) -> None:
     assert hass.states.get(_own_vacuum(hass, entry)).state == "paused"
 
 
-
 async def test_runtime_rename_of_removed_role_does_not_reload(
     hass: HomeAssistant, build_device
 ) -> None:
@@ -636,6 +635,7 @@ async def test_runtime_rename_of_removed_role_does_not_reload(
     await _after_cooldown(hass)
 
     assert entry.runtime_data is controller
+
 
 # --- Gespeichertes Gerät und Entladen ------------------------------------
 

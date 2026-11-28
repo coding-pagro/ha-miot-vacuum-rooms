@@ -167,6 +167,11 @@ class VacuumController:
             await asyncio.wait([task])
         except asyncio.CancelledError:
             task.cancel()
+            task.add_done_callback(
+                lambda finished: (
+                    finished.exception() if not finished.cancelled() else None
+                )
+            )
             raise
         finally:
             if self._active_start is task and task.done():

@@ -247,7 +247,10 @@ def async_track_sources(hass: HomeAssistant, entry: ConfigEntry) -> CALLBACK_TYP
         registry_entry = registry.async_get(data["entity_id"])
         if registry_entry is None:
             return False
-        if registry_entry.id in entry.data[CONF_SOURCES].values():
+        if any(
+            entry.data[CONF_SOURCES].get(role) == registry_entry.id
+            for role in ALL_ROLES
+        ):
             return True
         return device_id is not None and registry_entry.device_id == device_id
 
