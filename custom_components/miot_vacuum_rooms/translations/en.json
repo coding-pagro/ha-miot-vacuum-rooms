@@ -206,11 +206,15 @@
   "services": {
     "clean_rooms": {
       "name": "Clean rooms",
-      "description": "Starts cleaning the named rooms. With \"Use room settings from the app\" on (default), the robot switches to Customised mode and the per-room settings from the app apply. The order of the names is the cleaning order.",
+      "description": "Starts cleaning the named rooms. With \"Use room settings from the app\" on (default), the robot switches to Customised mode and the per-room settings from the app apply. The order of the names is the cleaning order. With \"Wait time\" the action waits until the vacuum is ready and starts after earlier calls.",
       "fields": {
         "rooms": {
           "name": "Rooms",
           "description": "Names of learned rooms."
+        },
+        "wait": {
+          "name": "Wait time",
+          "description": "0: refuse at once if the vacuum is not ready or another start is waiting. Otherwise wait up to this long for the queue and for the vacuum to be ready (on its dock with no open job, unless that check is switched off), then start."
         },
         "entry_id": {
           "name": "Vacuum",
@@ -220,8 +224,12 @@
     },
     "clean_floor": {
       "name": "Clean whole floor (untested)",
-      "description": "Starts a whole-floor clean with the current global settings. The command is derived from app behaviour and has not been verified on the device.",
+      "description": "Starts a whole-floor clean with the current global settings. The command is derived from app behaviour and has not been verified on the device. With \"Wait time\" the action waits until the vacuum is ready and starts after earlier calls.",
       "fields": {
+        "wait": {
+          "name": "Wait time",
+          "description": "0: refuse at once if the vacuum is not ready or another start is waiting. Otherwise wait up to this long for the queue and for the vacuum to be ready (on its dock with no open job, unless that check is switched off), then start."
+        },
         "entry_id": {
           "name": "Vacuum",
           "description": "Only needed if several vacuums are set up."
@@ -327,6 +335,18 @@
     },
     "start_cancelled": {
       "message": "The start was cancelled by stop, pause or a reload of the integration."
+    },
+    "start_busy": {
+      "message": "Another start is already waiting for this vacuum. Try again later, or use clean_rooms or clean_floor with \"wait\" to join the queue."
+    },
+    "wait_timeout": {
+      "message": "The vacuum was still not ready after {seconds} s (state, job status: {reason}). Start aborted."
+    },
+    "wait_queue_timeout": {
+      "message": "An earlier start was still ahead in the queue after {seconds} s (state, job status: {reason}). Start aborted."
+    },
+    "wait_cancelled": {
+      "message": "Waiting for the start was cancelled because the integration was unloaded or reloaded. No start was sent."
     },
     "no_rooms_selected": {
       "message": "No rooms were selected."

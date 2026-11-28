@@ -6,6 +6,15 @@ clean_rooms:
       selector:
         text:
           multiple: true
+    wait:
+      required: false
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 14400
+          unit_of_measurement: s
+          mode: box
     entry_id:
       required: false
       selector:
@@ -14,6 +23,15 @@ clean_rooms:
 
 clean_floor:
   fields:
+    wait:
+      required: false
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 14400
+          unit_of_measurement: s
+          mode: box
     entry_id:
       required: false
       selector:
