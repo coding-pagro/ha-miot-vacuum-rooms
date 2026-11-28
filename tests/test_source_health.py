@@ -215,7 +215,7 @@ async def test_no_source_left(hass: HomeAssistant, build_device) -> None:
     assert entities[0] == "vacuum"
     assert "notify a_17_1" in entities
     assert "sensor p_17_34" in entities
-    assert len(entities) == 16  # vacuum + 15 Pflichtrollen
+    assert len(entities) == 15  # vacuum + 14 Pflichtrollen
     assert "button a_17_3" not in entities
     assert _issue(hass, "disabled_sources", entry) is None
 

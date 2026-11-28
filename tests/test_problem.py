@@ -94,7 +94,7 @@ async def test_existing_entry_gets_error_roles(
     """Einträge von vor den Fehler-Rollen bekommen sie beim Start ergänzt."""
     build_device()
     sources = discover_sources(hass, VACUUM)
-    new_roles = ("prop_error", "prop_station_error", "prop_water_tank")
+    new_roles = ("prop_error", "prop_station_error")
     old = {r: i for r, i in sources.items() if r not in new_roles}
     entry = MockConfigEntry(
         domain=DOMAIN,

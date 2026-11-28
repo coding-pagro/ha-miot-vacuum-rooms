@@ -30,7 +30,7 @@ The integration's UI is available in English and German.
 - Official Xiaomi Home integration set up with the robot vacuum
 - The device has entities with these suffixes (service 17):
   - Actions (`notify`): `a_17_1`, `a_17_26`, `a_17_27`, `a_17_28`, `a_17_46`, `a_17_50`
-  - Sensors (`sensor`): `p_17_9`, `p_17_10`, `p_17_13`, `p_17_14`, `p_17_34`, `p_17_65`
+  - Sensors (`sensor`): `p_17_9`, `p_17_10`, `p_17_13`, `p_17_14`, `p_17_34`, `p_17_35`, `p_17_65`, `p_17_79`
   - Optional: the button `stop_clean_a_17_3` (`button`). Without it, Stop cannot end a job on the dock. Xiaomi Home creates it, but it may be disabled; enable it under the device's entities.
 - Existing setups pick up sensors added in later versions (such as `p_17_9`) automatically on the next start.
 - If one of them is missing, the setup names it.
