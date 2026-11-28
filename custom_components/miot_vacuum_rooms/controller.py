@@ -168,6 +168,11 @@ class VacuumController:
         for job in self._jobs:
             job.cancel()
 
+    @callback
+    def async_reopen(self) -> None:
+        """Nimmt nach einem gescheiterten Entladen wieder Starts an."""
+        self._unloaded = False
+
     def _check_no_start(self) -> None:
         if self.start_in_progress:
             raise ServiceValidationError(
@@ -234,17 +239,20 @@ class VacuumController:
             else:
                 await self._start_lock.acquire()
             try:
-                if wait > 0 and not await async_wait_until(
-                    self.hass,
-                    [
-                        entity_id
-                        for role in ("vacuum", "prop_task")
-                        if (entity_id := self.entity_id(role)) is not None
-                    ],
-                    self._is_ready,
-                    max(0.0, deadline - loop.time()),
-                ):
-                    raise self._wait_timeout(wait)
+                # Schleife: der Zustand kann sich zwischen der Meldung und dem
+                # Weiterlaufen dieser Task noch einmal ändern.
+                while wait > 0 and not self._is_ready():
+                    if not await async_wait_until(
+                        self.hass,
+                        [
+                            entity_id
+                            for role in ("vacuum", "prop_task")
+                            if (entity_id := self.entity_id(role)) is not None
+                        ],
+                        self._is_ready,
+                        max(0.0, deadline - loop.time()),
+                    ):
+                        raise self._wait_timeout(wait)
                 self._active_start = asyncio.current_task()
                 self._check_ready()
                 if room_ids is not None:

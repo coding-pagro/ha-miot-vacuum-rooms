@@ -50,11 +50,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: MiotVacuumConfigEntry) -
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: MiotVacuumConfigEntry) -> bool:
+    controller = entry.runtime_data
+    # Vor dem ersten await: async_on_unload läuft erst nach dieser Funktion,
+    # bis dahin könnte ein wartender Aufruf noch einen Start senden.
+    controller.async_shutdown()
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         # Ein deaktivierter Eintrag soll keine Meldungen zeigen; beim Laden
         # entstehen sie neu.
         async_delete_issues(hass, entry.entry_id)
+    else:
+        controller.async_reopen()
     return unloaded
 
 

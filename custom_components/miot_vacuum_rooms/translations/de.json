@@ -337,7 +337,7 @@
       "message": "Der Start wurde durch Stopp, Pause oder ein Neuladen der Integration abgebrochen."
     },
     "start_busy": {
-      "message": "Ein anderer Start wartet bereits auf diesen Saugroboter. Den Aufruf mit „wait“ wiederholen, um sich in die Warteschlange einzureihen."
+      "message": "Ein anderer Start wartet bereits auf diesen Saugroboter. Später erneut versuchen oder clean_rooms bzw. clean_floor mit „wait“ aufrufen, um sich in die Warteschlange einzureihen."
     },
     "wait_timeout": {
       "message": "Der Saugroboter war nach {seconds} s noch nicht bereit (Zustand, Auftragsstatus: {reason}). Start abgebrochen."
