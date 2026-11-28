@@ -206,11 +206,15 @@
   "services": {
     "clean_rooms": {
       "name": "Räume reinigen",
-      "description": "Startet die Reinigung der genannten Räume. Ist „Raumeinstellungen der App verwenden“ an (Standard), wechselt der Roboter in den Modus „Personalisieren“ und es gelten die Raumeinstellungen aus der App. Die Reihenfolge der Namen ist die Reihenfolge der Reinigung.",
+      "description": "Startet die Reinigung der genannten Räume. Ist „Raumeinstellungen der App verwenden“ an (Standard), wechselt der Roboter in den Modus „Personalisieren“ und es gelten die Raumeinstellungen aus der App. Die Reihenfolge der Namen ist die Reihenfolge der Reinigung. Mit „Wartezeit“ wartet die Aktion, bis der Saugroboter bereit ist, und startet nach früheren Aufrufen.",
       "fields": {
         "rooms": {
           "name": "Räume",
           "description": "Namen der angelernten Räume."
+        },
+        "wait": {
+          "name": "Wartezeit",
+          "description": "0: sofort ablehnen, wenn der Saugroboter nicht bereit ist oder ein anderer Start wartet. Sonst bis zu so lange auf die Warteschlange und darauf warten, dass er bereit ist (in der Station und kein Auftrag offen, außer diese Prüfung ist abgeschaltet), dann starten."
         },
         "entry_id": {
           "name": "Saugroboter",
@@ -220,8 +224,12 @@
     },
     "clean_floor": {
       "name": "Ganzes Stockwerk reinigen (ungetestet)",
-      "description": "Startet eine Reinigung des ganzen Stockwerks mit den aktuell eingestellten globalen Werten. Der Befehl ist aus dem App-Verhalten abgeleitet und noch nicht am Gerät geprüft.",
+      "description": "Startet eine Reinigung des ganzen Stockwerks mit den aktuell eingestellten globalen Werten. Der Befehl ist aus dem App-Verhalten abgeleitet und noch nicht am Gerät geprüft. Mit „Wartezeit“ wartet die Aktion, bis der Saugroboter bereit ist, und startet nach früheren Aufrufen.",
       "fields": {
+        "wait": {
+          "name": "Wartezeit",
+          "description": "0: sofort ablehnen, wenn der Saugroboter nicht bereit ist oder ein anderer Start wartet. Sonst bis zu so lange auf die Warteschlange und darauf warten, dass er bereit ist (in der Station und kein Auftrag offen, außer diese Prüfung ist abgeschaltet), dann starten."
+        },
         "entry_id": {
           "name": "Saugroboter",
           "description": "Nur nötig, wenn mehrere Saugroboter eingerichtet sind."

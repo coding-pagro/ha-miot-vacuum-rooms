@@ -14,26 +14,34 @@ from .const import (
     ATTR_NAME,
     ATTR_ROOMS,
     ATTR_TIMEOUT,
+    ATTR_WAIT,
     DOMAIN,
     LEARN_TIMEOUT_DEFAULT,
     SERVICE_CLEAN_FLOOR,
     SERVICE_CLEAN_ROOMS,
     SERVICE_FORGET_ROOM,
     SERVICE_LEARN_ROOM,
+    WAIT_MAX_SECONDS,
 )
 from .controller import VacuumController
 
 _ENTRY = {vol.Optional(ATTR_ENTRY_ID): cv.string}
+_WAIT = {
+    vol.Optional(ATTR_WAIT, default=0): vol.All(
+        vol.Coerce(int), vol.Range(min=0, max=WAIT_MAX_SECONDS)
+    )
+}
 
 CLEAN_ROOMS_SCHEMA = vol.Schema(
     {
         **_ENTRY,
+        **_WAIT,
         vol.Required(ATTR_ROOMS): vol.All(
             cv.ensure_list, [cv.string], vol.Length(min=1)
         ),
     }
 )
-CLEAN_FLOOR_SCHEMA = vol.Schema({**_ENTRY})
+CLEAN_FLOOR_SCHEMA = vol.Schema({**_ENTRY, **_WAIT})
 LEARN_ROOM_SCHEMA = vol.Schema(
     {
         **_ENTRY,
@@ -75,11 +83,13 @@ def async_register_services(hass: HomeAssistant) -> None:
 
     async def _clean_rooms(call: ServiceCall) -> None:
         controller = _get_controller(hass, call.data.get(ATTR_ENTRY_ID))
-        await controller.async_clean_rooms(call.data[ATTR_ROOMS])
+        await controller.async_clean_rooms(
+            call.data[ATTR_ROOMS], wait=call.data[ATTR_WAIT]
+        )
 
     async def _clean_floor(call: ServiceCall) -> None:
         controller = _get_controller(hass, call.data.get(ATTR_ENTRY_ID))
-        await controller.async_clean_floor()
+        await controller.async_clean_floor(wait=call.data[ATTR_WAIT])
 
     async def _learn_room(call: ServiceCall) -> dict[str, str | int]:
         controller = _get_controller(hass, call.data.get(ATTR_ENTRY_ID))

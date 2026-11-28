@@ -6,13 +6,14 @@ import asyncio
 import json
 
 import pytest
+import voluptuous as vol
 from pytest_homeassistant_custom_component.common import async_capture_events
 
 from homeassistant.const import EVENT_CALL_SERVICE
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
-from custom_components.miot_vacuum_rooms.const import CONF_REQUIRE_DOCKED
+from custom_components.miot_vacuum_rooms.const import CONF_REQUIRE_DOCKED, DOMAIN
 
 from .conftest import VACUUM, notify_id, sensor_id
 from .test_integration import _setup, _starts, robot_idle
@@ -380,3 +381,71 @@ async def test_resume_paused_job_while_a_call_waits(
     with pytest.raises(asyncio.CancelledError):
         await waiting
     assert _starts(calls) == []
+
+
+# --- Dienste ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("service", "data", "expected"),
+    [
+        ("clean_rooms", {"rooms": ["Flur"]}, FLUR),
+        ("clean_floor", {}, FLOOR),
+    ],
+)
+async def test_service_wait_starts_when_ready(
+    hass: HomeAssistant, build_device, service: str, data: dict, expected: str
+) -> None:
+    _, _, calls = await _ready_setup(hass, build_device)
+    task = hass.async_create_task(
+        hass.services.async_call(
+            DOMAIN, service, {**data, "wait": 60}, blocking=True
+        )
+    )
+    await _settle()
+    assert not task.done()
+    _robot_ready(hass)
+    await task
+    assert _starts(calls) == [expected]
+
+
+@pytest.mark.parametrize("service", ["clean_rooms", "clean_floor"])
+async def test_service_without_wait_rejects_at_once(
+    hass: HomeAssistant, build_device, service: str
+) -> None:
+    _, _, calls = await _ready_setup(hass, build_device)
+    data = {"rooms": ["Flur"]} if service == "clean_rooms" else {}
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(DOMAIN, service, data, blocking=True)
+    assert err.value.translation_key == "not_docked"
+    assert calls == []
+
+
+@pytest.mark.parametrize("service", ["clean_rooms", "clean_floor"])
+@pytest.mark.parametrize("wait", [-1, 14401, "soon"])
+async def test_service_wait_out_of_range(
+    hass: HomeAssistant, build_device, service: str, wait
+) -> None:
+    _, _, calls = await _ready_setup(hass, build_device)
+    _robot_ready(hass)
+    data = {"rooms": ["Flur"]} if service == "clean_rooms" else {}
+    with pytest.raises((vol.Invalid, ServiceValidationError)):
+        await hass.services.async_call(
+            DOMAIN, service, {**data, "wait": wait}, blocking=True
+        )
+    assert calls == []
+
+
+async def test_service_wait_bounds_accepted(
+    hass: HomeAssistant, build_device
+) -> None:
+    _, _, calls = await _ready_setup(hass, build_device)
+    _robot_ready(hass)
+    await hass.services.async_call(
+        DOMAIN, "clean_rooms", {"rooms": ["Flur"], "wait": 0}, blocking=True
+    )
+    robot_idle(hass)
+    await hass.services.async_call(
+        DOMAIN, "clean_floor", {"wait": 14400}, blocking=True
+    )
+    assert _starts(calls) == [FLUR, FLOOR]

@@ -155,6 +155,9 @@ ATTR_ENTRY_ID = "entry_id"
 ATTR_ROOMS = "rooms"
 ATTR_NAME = "name"
 ATTR_TIMEOUT = "timeout"
+ATTR_WAIT = "wait"
 
 WAIT_MODE_SECONDS = 10
 LEARN_TIMEOUT_DEFAULT = 90
+# Höchstwert für wait bei clean_rooms und clean_floor (4 Stunden)
+WAIT_MAX_SECONDS = 14400

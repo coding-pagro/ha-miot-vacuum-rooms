@@ -81,6 +81,25 @@ data:
 - By default it only starts when the robot is on its dock (`docked`) **and no job is open** (job status `p_17_9` is `Idle`). Starting in the middle of a job made the robot lose its orientation. The robot also reports `docked` in the middle of a job, when it returns to wash the mop (job status `Area Pause`), and a robot with a paused job ignores new room starts. The condition can be switched off in the options.
 - The start is verified: the cloud also confirms commands the robot never runs (e.g. during mop washing or the battery cycle). After sending, the integration waits up to 25 s until the job status (`p_17_9`) is no longer `Idle` and, for rooms, `p_17_34` lists the requested room IDs. Otherwise it sends again, up to 3 attempts, and then raises an error. Without the two sensors it sends once as before. In use on the device; whether a retry ever happened there is not known.
 
+### Waiting for the dock
+
+To clean "after" something (e.g. "the kitchen once the living room is done" or "as soon as it is back"), give `clean_rooms` or `clean_floor` a wait time in seconds (`wait`, 0–14400, default 0):
+
+```yaml
+action: miot_vacuum_rooms.clean_rooms
+data:
+  rooms:
+    - Kitchen
+  wait: 3600
+```
+
+- `wait: 0` (default): if the robot is not ready, the call fails at once as before (`not_docked`, `job_pending`, `vacuum_unavailable`). If another start is running or waiting, it fails with `start_busy` (or `start_in_progress` while a start is being sent).
+- `wait` > 0: the call **blocks** until the robot is ready, then starts as usual. Ready means the same as the dock check above: on its dock and no open job (with the dock check switched off, only an available vacuum). Inputs that do not depend on the robot, such as an unknown room, are still refused at once.
+- **Queue:** all starts of a vacuum run one after another, in the order of the calls: `clean_rooms`, `clean_floor`, the room buttons, the start button of the vacuum entity and `vacuum.clean_area`. A call that waits behind a start sees the job of that start as open and keeps waiting until it has finished. Only `clean_rooms` and `clean_floor` can wait; the others behave like `wait: 0`. Resuming a paused run with the start button is not queued.
+- `wait` limits only the time in the queue and the wait for the robot (one deadline from the call). After that the mode switch (up to 10 s) and the start verification (up to 3 × 25 s) can still add time. If the deadline passes first, the call fails with `wait_timeout` and sends nothing.
+- If the integration is reloaded or unloaded while a call waits, the call fails with `wait_cancelled` and sends nothing. Waiting calls do not survive a restart of Home Assistant.
+- An automation or script with `wait` stays running while it waits. Give it a fitting `mode` (e.g. `queued` or `parallel`), otherwise the waiting run blocks further triggers (`single`) or is cut off by them (`restart`).
+
 The switch **"Use room settings from the app"** (on the integration's device, default on, survives restarts) decides which settings apply:
 
 | Switch | Behaviour |
