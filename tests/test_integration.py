@@ -761,6 +761,27 @@ async def test_button_press_starts_room(hass: HomeAssistant, build_device) -> No
     assert calls[-1].data["message"] == '[3, "[5]"]'
 
 
+async def test_select_unavailable_when_source_unavailable_or_missing(
+    hass: HomeAssistant, build_device
+) -> None:
+    entry, _ = await _setup(hass, build_device)
+    fan = _select(hass, entry, "fan")
+    assert hass.states.get(fan).state == "quiet"
+
+    hass.states.async_set(sensor_id("fan"), "unavailable")
+    await hass.async_block_till_done()
+    assert hass.states.get(fan).state == "unavailable"
+
+    hass.states.async_set(sensor_id("fan"), "Strong")
+    await hass.async_block_till_done()
+    assert hass.states.get(fan).state == "strong"
+
+    er.async_get(hass).async_remove(sensor_id("fan"))
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(fan).state == "unavailable"
+
+
 async def test_unload(hass: HomeAssistant, build_device) -> None:
     entry, _ = await _setup(hass, build_device)
     assert await hass.config_entries.async_unload(entry.entry_id)

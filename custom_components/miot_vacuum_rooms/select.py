@@ -37,6 +37,7 @@ class MiotVacuumSelect(SelectEntity, RestoreEntity):
         self._controller = controller
         self._key = key
         spec = SELECTS[key]
+        self._action_role: str = spec["action"]
         self._sensor_role: str | None = spec["sensor"]
         self._from_sensor = {
             sensor_value: option
@@ -51,12 +52,14 @@ class MiotVacuumSelect(SelectEntity, RestoreEntity):
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         if self._sensor_role is None:
+            self._attr_available = self._controller.entity_id(self._action_role) is not None
             if (last := await self.async_get_last_state()) is not None:
                 if last.state in self._attr_options:
                     self._attr_current_option = last.state
             return
         entity_id = self._controller.entity_id(self._sensor_role)
         if entity_id is None:
+            self._attr_available = False
             return
         self._apply(self.hass.states.get(entity_id))
         self.async_on_remove(
@@ -69,9 +72,11 @@ class MiotVacuumSelect(SelectEntity, RestoreEntity):
         self.async_write_ha_state()
 
     def _apply(self, state: State | None) -> None:
-        if state is None:
+        if state is None or state.state == "unavailable":
+            self._attr_available = False
             self._attr_current_option = None
         else:
+            self._attr_available = True
             self._attr_current_option = self._from_sensor.get(state.state)
 
     async def async_select_option(self, option: str) -> None:
