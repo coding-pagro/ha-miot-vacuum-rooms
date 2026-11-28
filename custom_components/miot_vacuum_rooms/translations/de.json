@@ -328,6 +328,15 @@
     "start_cancelled": {
       "message": "Der Start wurde durch Stopp, Pause oder ein Neuladen der Integration abgebrochen."
     },
+    "start_busy": {
+      "message": "Ein anderer Start wartet bereits auf diesen Saugroboter. Den Aufruf mit „wait“ wiederholen, um sich in die Warteschlange einzureihen."
+    },
+    "wait_timeout": {
+      "message": "Der Saugroboter war nach {seconds} s noch nicht bereit (Zustand, Auftragsstatus: {reason}). Start abgebrochen."
+    },
+    "wait_cancelled": {
+      "message": "Das Warten auf den Start wurde abgebrochen, weil die Integration entladen oder neu geladen wurde. Es wurde kein Start gesendet."
+    },
     "no_rooms_selected": {
       "message": "Es wurden keine Räume angegeben."
     }

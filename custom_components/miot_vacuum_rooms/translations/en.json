@@ -328,6 +328,15 @@
     "start_cancelled": {
       "message": "The start was cancelled by stop, pause or a reload of the integration."
     },
+    "start_busy": {
+      "message": "Another start is already waiting for this vacuum. Call again with \"wait\" to join the queue."
+    },
+    "wait_timeout": {
+      "message": "The vacuum was still not ready after {seconds} s (state, job status: {reason}). Start aborted."
+    },
+    "wait_cancelled": {
+      "message": "Waiting for the start was cancelled because the integration was unloaded or reloaded. No start was sent."
+    },
     "no_rooms_selected": {
       "message": "No rooms were selected."
     }
