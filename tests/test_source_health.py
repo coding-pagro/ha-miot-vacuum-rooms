@@ -619,6 +619,24 @@ async def test_runtime_rename_source(hass: HomeAssistant, build_device) -> None:
     assert hass.states.get(_own_vacuum(hass, entry)).state == "paused"
 
 
+
+async def test_runtime_rename_of_removed_role_does_not_reload(
+    hass: HomeAssistant, build_device
+) -> None:
+    """Ältere Einträge speichern noch prop_water_tank; dessen Umbenennung lädt nicht neu."""
+    build_device()
+    sources = discover_sources(hass, VACUUM)
+    sources["prop_water_tank"] = er.async_get(hass).async_get(sensor_id("water_tank")).id
+    entry = await _setup_entry(hass, sources)
+    controller = entry.runtime_data
+
+    er.async_get(hass).async_update_entity(
+        sensor_id("water_tank"), new_entity_id="sensor.renamed_tank"
+    )
+    await _after_cooldown(hass)
+
+    assert entry.runtime_data is controller
+
 # --- Gespeichertes Gerät und Entladen ------------------------------------
 
 

@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from collections.abc import Callable, Coroutine
 import logging
 from typing import Any
 
@@ -127,29 +126,56 @@ class VacuumController:
         # seinen letzten Zustand beim Start wieder her (nicht in den Optionen,
         # sonst würde jedes Umschalten den Eintrag neu laden).
         self.use_app_room_settings: bool = True
-        self._start_lock = asyncio.Lock()
-        self._active_start: asyncio.Task[Any] | None = None
+        self._active_start: asyncio.Task[None] | None = None
+
+    @property
+    def start_in_progress(self) -> bool:
+        task = self._active_start
+        return task is not None and not task.done()
 
     @callback
     def async_cancel_start(self) -> None:
-        """Bricht einen laufenden Startvorgang beim Entladen oder Neuladen ab."""
-        task = self._active_start
-        if task is not None and not task.done():
-            task.cancel()
+        """Bricht einen laufenden Startvorgang ab (Entladen, Stopp, Pause).
 
-    @asynccontextmanager
-    async def _async_start_guard(self) -> AsyncIterator[None]:
-        """Verhindert parallele Startvorgänge und erlaubt Abbruch beim Entladen."""
-        if self._start_lock.locked():
+        Abgebrochen wird nur die eigene Start-Task, nie die des Aufrufers
+        (Automation, Skript, Dienstaufruf). Der Aufrufer bekommt dann den
+        Fehler start_cancelled.
+        """
+        if self.start_in_progress:
+            assert self._active_start is not None
+            self._active_start.cancel()
+
+    def _check_no_start(self) -> None:
+        if self.start_in_progress:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="start_in_progress"
             )
-        async with self._start_lock:
-            self._active_start = asyncio.current_task()
-            try:
-                yield
-            finally:
+
+    async def _async_run_start(self, start: Coroutine[Any, Any, None]) -> None:
+        """Führt einen Startvorgang in einer eigenen Task aus.
+
+        Parallele Starts werden abgelehnt. Wird der Aufrufer abgebrochen,
+        endet auch der Start; wird der Start abgebrochen (async_cancel_start),
+        erhält der Aufrufer einen HomeAssistantError statt CancelledError.
+        """
+        if self.start_in_progress:
+            start.close()
+            self._check_no_start()
+        task = self.hass.async_create_task(start, f"{DOMAIN} start")
+        self._active_start = task
+        try:
+            await asyncio.wait([task])
+        except asyncio.CancelledError:
+            task.cancel()
+            raise
+        finally:
+            if self._active_start is task and task.done():
                 self._active_start = None
+        if task.cancelled():
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="start_cancelled"
+            )
+        task.result()
 
     # --- Konfiguration -------------------------------------------------
 
@@ -203,7 +229,16 @@ class VacuumController:
         )
 
     async def async_vacuum_command(self, service: str) -> None:
-        """Reicht start, pause, stop oder return_to_base an den Quell-Roboter durch."""
+        """Reicht start, pause, stop oder return_to_base an den Quell-Roboter durch.
+
+        start wird während eines laufenden Startvorgangs abgelehnt. Die übrigen
+        Befehle brechen ihn ab, sonst würde er den Start erneut senden, sobald
+        der Status wieder Idle ist.
+        """
+        if service == "start":
+            self._check_no_start()
+        else:
+            self.async_cancel_start()
         await self.hass.services.async_call(
             "vacuum",
             service,
@@ -219,6 +254,7 @@ class VacuumController:
         ihn (am Gerät bestätigt für "Area Pause"). Die Taste dafür legt Xiaomi
         Home an; ist sie deaktiviert, hat sie keinen Zustand.
         """
+        self.async_cancel_start()
         entity_id = self.entity_id("act_stop_clean")
         state = self.hass.states.get(entity_id) if entity_id else None
         if state is None or state.state == "unavailable":
@@ -349,13 +385,15 @@ class VacuumController:
                 translation_key="unknown_room",
                 translation_placeholders={"room": str(err.args[0])},
             ) from err
-        async with self._async_start_guard():
-            self._check_ready()
-            if self.use_app_room_settings:
-                await self._async_ensure_custom_mode()
-            else:
-                self._check_global_mode()
-            await self._async_start_verified(CLEAN_TYPE_AREA, room_ids)
+        await self._async_run_start(self._async_clean_rooms(room_ids))
+
+    async def _async_clean_rooms(self, room_ids: list[int]) -> None:
+        self._check_ready()
+        if self.use_app_room_settings:
+            await self._async_ensure_custom_mode()
+        else:
+            self._check_global_mode()
+        await self._async_start_verified(CLEAN_TYPE_AREA, room_ids)
 
     async def async_clean_floor(self) -> None:
         """Startet eine Reinigung des ganzen Stockwerks.
@@ -363,9 +401,11 @@ class VacuumController:
         UNGETESTET: Die Nachricht [1, "[]"] ist aus dem Zustand abgeleitet,
         den die App beim Start meldet (Full Clean, clean-values = []).
         """
-        async with self._async_start_guard():
-            self._check_ready()
-            await self._async_start_verified(CLEAN_TYPE_FULL, None)
+        await self._async_run_start(self._async_clean_floor())
+
+    async def _async_clean_floor(self) -> None:
+        self._check_ready()
+        await self._async_start_verified(CLEAN_TYPE_FULL, None)
 
     async def _async_start_verified(
         self, clean_type: int, room_ids: list[int] | None

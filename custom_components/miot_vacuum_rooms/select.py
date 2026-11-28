@@ -14,6 +14,10 @@ from .controller import MiotVacuumConfigEntry, VacuumController
 PARALLEL_UPDATES = 1
 
 
+def _unavailable(state: State | None) -> bool:
+    return state is not None and state.state == "unavailable"
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: MiotVacuumConfigEntry,
@@ -39,6 +43,8 @@ class MiotVacuumSelect(SelectEntity, RestoreEntity):
         spec = SELECTS[key]
         self._action_role: str = spec["action"]
         self._sensor_role: str | None = spec["sensor"]
+        self._action_entity: str | None = None
+        self._sensor_entity: str | None = None
         self._from_sensor = {
             sensor_value: option
             for option, (_, sensor_value) in spec["options"].items()
@@ -51,33 +57,49 @@ class MiotVacuumSelect(SelectEntity, RestoreEntity):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
+        self._action_entity = self._controller.entity_id(self._action_role)
+        self._sensor_entity = (
+            self._controller.entity_id(self._sensor_role)
+            if self._sensor_role is not None
+            else None
+        )
         if self._sensor_role is None:
-            self._attr_available = self._controller.entity_id(self._action_role) is not None
             if (last := await self.async_get_last_state()) is not None:
                 if last.state in self._attr_options:
                     self._attr_current_option = last.state
-            return
-        entity_id = self._controller.entity_id(self._sensor_role)
-        if entity_id is None:
-            self._attr_available = False
-            return
-        self._apply(self.hass.states.get(entity_id))
-        self.async_on_remove(
-            async_track_state_change_event(self.hass, [entity_id], self._changed)
-        )
+        self._refresh()
+        tracked = [e for e in (self._action_entity, self._sensor_entity) if e]
+        if tracked:
+            self.async_on_remove(
+                async_track_state_change_event(self.hass, tracked, self._changed)
+            )
 
     @callback
     def _changed(self, event: Event) -> None:
-        self._apply(event.data.get("new_state"))
+        self._refresh()
         self.async_write_ha_state()
 
-    def _apply(self, state: State | None) -> None:
-        if state is None or state.state == "unavailable":
-            self._attr_available = False
-            self._attr_current_option = None
-        else:
-            self._attr_available = True
-            self._attr_current_option = self._from_sensor.get(state.state)
+    def _refresh(self) -> None:
+        """Verfügbar, wenn Befehlsentität und (falls vorhanden) Sensor verfügbar sind.
+
+        Eine registrierte notify-Entität ohne Zustand gilt als verfügbar, nur
+        "unavailable" oder eine fehlende Entität machen das Feld unverfügbar.
+        """
+        available = self._action_entity is not None and not _unavailable(
+            self.hass.states.get(self._action_entity)
+        )
+        if self._sensor_role is not None:
+            state = (
+                self.hass.states.get(self._sensor_entity)
+                if self._sensor_entity
+                else None
+            )
+            if state is None or _unavailable(state):
+                available = False
+                self._attr_current_option = None
+            else:
+                self._attr_current_option = self._from_sensor.get(state.state)
+        self._attr_available = available
 
     async def async_select_option(self, option: str) -> None:
         await self._controller.async_set_option(self._key, option)

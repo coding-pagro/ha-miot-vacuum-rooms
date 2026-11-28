@@ -325,6 +325,9 @@
     "start_in_progress": {
       "message": "Es läuft bereits ein Startvorgang für diesen Saugroboter."
     },
+    "start_cancelled": {
+      "message": "Der Start wurde durch Stopp, Pause oder ein Neuladen der Integration abgebrochen."
+    },
     "no_rooms_selected": {
       "message": "Es wurden keine Räume angegeben."
     }

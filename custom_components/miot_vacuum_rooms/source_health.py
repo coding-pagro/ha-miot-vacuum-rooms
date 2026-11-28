@@ -202,7 +202,12 @@ def async_track_sources(hass: HomeAssistant, entry: ConfigEntry) -> CALLBACK_TYP
         """Merkt sich Entitäts-IDs der Quellen und das Gerät."""
         nonlocal device_id
         source_entity_ids.clear()
-        for registry_id in entry.data[CONF_SOURCES].values():
+        sources: dict[str, str] = entry.data[CONF_SOURCES]
+        # Nur bekannte Rollen: ältere Einträge können entfernte Rollen
+        # (z. B. prop_water_tank) noch gespeichert haben.
+        for role in ALL_ROLES:
+            if (registry_id := sources.get(role)) is None:
+                continue
             if (registry_entry := registry.async_get(registry_id)) is not None:
                 source_entity_ids.add(registry_entry.entity_id)
         if (found := async_find_device_id(hass, entry)) is not None:
