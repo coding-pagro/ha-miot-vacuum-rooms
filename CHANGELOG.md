@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.3.0](https://github.com/coding-pagro/ha-miot-vacuum-rooms/compare/v0.2.0...v0.3.0) (2026-12-03)
+
+
+### Features
+
+* controller overrides and water level sync ([2e8801e](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/2e8801e7be4874afb9450e13531468018a7319b6))
+* optional settings for a single run in clean_rooms and clean_floor ([4c6b8c0](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/4c6b8c06f3e980460e8f0fc520cb033f8dddfa29))
+* run settings for clean_rooms and clean_floor ([6bb0487](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/6bb0487579d082dd9a6d768e28a073d7f02530d6))
+
+
+### Bug Fixes
+
+* address review findings ([313a609](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/313a609d60821d488881389a15892a3bf5fbaff0))
+* re-check readiness between override options ([fe22002](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/fe22002177fd507ff81a4f8ad5f7d29acd5f1937))
+* refuse run settings whose command cannot be sent ([c2e2ea1](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/c2e2ea188da5e0e03ad08e13509a33ee365ee364))
+
 ## [0.2.0](https://github.com/coding-pagro/ha-miot-vacuum-rooms/compare/v0.1.0...v0.2.0) (2026-11-28)
 
 
