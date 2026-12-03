@@ -11,12 +11,16 @@ from homeassistant.helpers import config_validation as cv
 
 from .const import (
     ATTR_ENTRY_ID,
+    ATTR_MODE,
     ATTR_NAME,
     ATTR_ROOMS,
     ATTR_TIMEOUT,
     ATTR_WAIT,
     DOMAIN,
     LEARN_TIMEOUT_DEFAULT,
+    MODE_CUSTOM,
+    OVERRIDE_KEYS,
+    SELECTS,
     SERVICE_CLEAN_FLOOR,
     SERVICE_CLEAN_ROOMS,
     SERVICE_FORGET_ROOM,
@@ -32,16 +36,34 @@ _WAIT = {
     )
 }
 
+
+def _override_fields(*, allow_custom: bool) -> dict[vol.Optional, vol.In]:
+    """Einstellungen für einen Lauf; Personalisieren gilt nur für Räume."""
+    return {
+        vol.Optional(key): vol.In(
+            [
+                option
+                for option in SELECTS[key]["options"]
+                if allow_custom or key != ATTR_MODE or option != MODE_CUSTOM
+            ]
+        )
+        for key in OVERRIDE_KEYS
+    }
+
+
 CLEAN_ROOMS_SCHEMA = vol.Schema(
     {
         **_ENTRY,
         **_WAIT,
+        **_override_fields(allow_custom=True),
         vol.Required(ATTR_ROOMS): vol.All(
             cv.ensure_list, [cv.string], vol.Length(min=1)
         ),
     }
 )
-CLEAN_FLOOR_SCHEMA = vol.Schema({**_ENTRY, **_WAIT})
+CLEAN_FLOOR_SCHEMA = vol.Schema(
+    {**_ENTRY, **_WAIT, **_override_fields(allow_custom=False)}
+)
 LEARN_ROOM_SCHEMA = vol.Schema(
     {
         **_ENTRY,
@@ -78,18 +100,26 @@ def _get_controller(hass: HomeAssistant, entry_id: str | None) -> VacuumControll
     return entries[0].runtime_data
 
 
+def _overrides(call: ServiceCall) -> dict[str, str]:
+    return {key: call.data[key] for key in OVERRIDE_KEYS if key in call.data}
+
+
 def async_register_services(hass: HomeAssistant) -> None:
     """Registriert die Dienste einmalig beim Laden der Integration."""
 
     async def _clean_rooms(call: ServiceCall) -> None:
         controller = _get_controller(hass, call.data.get(ATTR_ENTRY_ID))
         await controller.async_clean_rooms(
-            call.data[ATTR_ROOMS], wait=call.data[ATTR_WAIT]
+            call.data[ATTR_ROOMS],
+            wait=call.data[ATTR_WAIT],
+            overrides=_overrides(call),
         )
 
     async def _clean_floor(call: ServiceCall) -> None:
         controller = _get_controller(hass, call.data.get(ATTR_ENTRY_ID))
-        await controller.async_clean_floor(wait=call.data[ATTR_WAIT])
+        await controller.async_clean_floor(
+            wait=call.data[ATTR_WAIT], overrides=_overrides(call)
+        )
 
     async def _learn_room(call: ServiceCall) -> dict[str, str | int]:
         controller = _get_controller(hass, call.data.get(ATTR_ENTRY_ID))

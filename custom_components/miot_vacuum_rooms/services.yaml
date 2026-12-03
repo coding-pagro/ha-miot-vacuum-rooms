@@ -15,6 +15,53 @@ clean_rooms:
           max: 14400
           unit_of_measurement: s
           mode: box
+    mode:
+      required: false
+      selector:
+        select:
+          translation_key: mode
+          options:
+            - both
+            - sweep
+            - mop
+            - sweep_then_mop
+            - custom
+    fan:
+      required: false
+      selector:
+        select:
+          translation_key: fan
+          options:
+            - quiet
+            - standard
+            - strong
+            - max
+    water:
+      required: false
+      selector:
+        select:
+          translation_key: water
+          options:
+            - low
+            - medium
+            - high
+    count:
+      required: false
+      selector:
+        select:
+          translation_key: count
+          options:
+            - once
+            - twice
+    route:
+      required: false
+      selector:
+        select:
+          translation_key: route
+          options:
+            - fast
+            - daily
+            - deep
     entry_id:
       required: false
       selector:
@@ -32,6 +79,52 @@ clean_floor:
           max: 14400
           unit_of_measurement: s
           mode: box
+    mode:
+      required: false
+      selector:
+        select:
+          translation_key: mode
+          options:
+            - both
+            - sweep
+            - mop
+            - sweep_then_mop
+    fan:
+      required: false
+      selector:
+        select:
+          translation_key: fan
+          options:
+            - quiet
+            - standard
+            - strong
+            - max
+    water:
+      required: false
+      selector:
+        select:
+          translation_key: water
+          options:
+            - low
+            - medium
+            - high
+    count:
+      required: false
+      selector:
+        select:
+          translation_key: count
+          options:
+            - once
+            - twice
+    route:
+      required: false
+      selector:
+        select:
+          translation_key: route
+          options:
+            - fast
+            - daily
+            - deep
     entry_id:
       required: false
       selector:

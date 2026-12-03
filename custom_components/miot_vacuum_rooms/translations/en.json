@@ -206,7 +206,7 @@
   "services": {
     "clean_rooms": {
       "name": "Clean rooms",
-      "description": "Starts cleaning the named rooms. With \"Use room settings from the app\" on (default), the robot switches to Customised mode and the per-room settings from the app apply. The order of the names is the cleaning order. With \"Wait time\" the action waits until the vacuum is ready and starts after earlier calls.",
+      "description": "Starts cleaning the named rooms. With \"Use room settings from the app\" on (default), the robot switches to Customised mode and the per-room settings from the app apply. If suction power, water level, passes, route preference or another mode is given, the global settings apply to this run. The order of the names is the cleaning order. With \"Wait time\" the action waits until the vacuum is ready and starts after earlier calls.",
       "fields": {
         "rooms": {
           "name": "Rooms",
@@ -216,6 +216,26 @@
           "name": "Wait time",
           "description": "0: refuse at once if the vacuum is not ready or another start is waiting. Otherwise wait up to this long for the queue and for the vacuum to be ready (on its dock with no open job, unless that check is switched off), then start."
         },
+        "mode": {
+          "name": "Cleaning mode",
+          "description": "Cleaning mode for this run, regardless of the switch \"Use room settings from the app\". It stays set afterwards. Customised uses the per-room settings from the app and cannot be combined with suction power, water level, passes or route preference. Required if one of these fields is set while the robot is in Customised mode."
+        },
+        "fan": {
+          "name": "Suction power",
+          "description": "Global suction power for this run. It stays set afterwards."
+        },
+        "water": {
+          "name": "Water level",
+          "description": "Global water level for this run. It stays set afterwards."
+        },
+        "count": {
+          "name": "Passes",
+          "description": "Global number of passes for this run. It stays set afterwards."
+        },
+        "route": {
+          "name": "Route preference",
+          "description": "Global route preference for this run. It stays set afterwards."
+        },
         "entry_id": {
           "name": "Vacuum",
           "description": "Only needed if several vacuums are set up."
@@ -224,11 +244,31 @@
     },
     "clean_floor": {
       "name": "Clean whole floor (untested)",
-      "description": "Starts a whole-floor clean with the current global settings. The command is derived from app behaviour and has not been verified on the device. With \"Wait time\" the action waits until the vacuum is ready and starts after earlier calls.",
+      "description": "Starts a whole-floor clean with the current global settings. Individual settings can be given for this run. The command is derived from app behaviour and has not been verified on the device. With \"Wait time\" the action waits until the vacuum is ready and starts after earlier calls.",
       "fields": {
         "wait": {
           "name": "Wait time",
           "description": "0: refuse at once if the vacuum is not ready or another start is waiting. Otherwise wait up to this long for the queue and for the vacuum to be ready (on its dock with no open job, unless that check is switched off), then start."
+        },
+        "mode": {
+          "name": "Cleaning mode",
+          "description": "Cleaning mode for this run. It stays set afterwards. Required if suction power, water level, passes or route preference is set while the robot is in Customised mode."
+        },
+        "fan": {
+          "name": "Suction power",
+          "description": "Global suction power for this run. It stays set afterwards."
+        },
+        "water": {
+          "name": "Water level",
+          "description": "Global water level for this run. It stays set afterwards."
+        },
+        "count": {
+          "name": "Passes",
+          "description": "Global number of passes for this run. It stays set afterwards."
+        },
+        "route": {
+          "name": "Route preference",
+          "description": "Global route preference for this run. It stays set afterwards."
         },
         "entry_id": {
           "name": "Vacuum",
@@ -269,6 +309,45 @@
       }
     }
   },
+  "selector": {
+    "mode": {
+      "options": {
+        "both": "Vacuum & mop",
+        "sweep": "Vacuum",
+        "mop": "Mop",
+        "sweep_then_mop": "Vacuum, then mop",
+        "custom": "Customised"
+      }
+    },
+    "fan": {
+      "options": {
+        "quiet": "Quiet",
+        "standard": "Standard",
+        "strong": "Strong",
+        "max": "Max"
+      }
+    },
+    "water": {
+      "options": {
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High"
+      }
+    },
+    "count": {
+      "options": {
+        "once": "Once",
+        "twice": "Twice"
+      }
+    },
+    "route": {
+      "options": {
+        "fast": "Fast",
+        "daily": "Daily",
+        "deep": "Deep"
+      }
+    }
+  },
   "exceptions": {
     "unknown_room": {
       "message": "Room \"{room}\" has not been learned."
@@ -281,6 +360,24 @@
     },
     "mode_timeout": {
       "message": "Customised mode was not confirmed. Start aborted."
+    },
+    "option_timeout": {
+      "message": "The setting {option} = {value} was not confirmed. Start aborted. Settings that were already sent stay on the robot."
+    },
+    "option_unavailable": {
+      "message": "The setting {option} cannot be sent: {entity_id} is unavailable or disabled. Start aborted. Settings that were already sent stay on the robot."
+    },
+    "invalid_override": {
+      "message": "Invalid setting: {option} = {value}."
+    },
+    "custom_mode_with_overrides": {
+      "message": "In Customised mode (custom) the per-room settings from the app apply. It cannot be combined with fan, water, count or route. Choose another mode or leave these fields out."
+    },
+    "custom_mode_not_allowed_for_floor": {
+      "message": "Customised mode (custom) only works for cleaning rooms. Choose another mode for the whole floor."
+    },
+    "overrides_require_mode": {
+      "message": "The cleaning mode is set to Customised, where fan, water, count and route have no effect. Also set mode (e.g. both)."
     },
     "source_missing": {
       "message": "The source entity for \"{role}\" no longer exists. Set up the integration again."
