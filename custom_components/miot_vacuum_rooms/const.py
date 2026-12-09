@@ -125,6 +125,12 @@ TASK_PAUSE_SUFFIX = " Pause"
 # läuft aber weiter. Diese Zustände zählen deshalb als "reinigt".
 ROBOT_STATUS_WASHING = ("WashMop", "BackWashMop")
 
+# Zwischen BackWashMop und WashMop liegt ein "Charging" von 30 bis 80 ms, in
+# dem der Roboter schon "docked" meldet, der Auftrag aber noch auf "Pause"
+# steht. "pausiert" in der Station wird deshalb erst nach dieser Zeit
+# stabilen Zustands veröffentlicht.
+PAUSE_DEBOUNCE_SECONDS = 2
+
 # Start-Verifikation: Die Cloud bestätigt Befehle, die der Roboter nicht
 # ausführt (z. B. bei Stationswäsche oder Akku-Zyklus). Nach dem Senden wird
 # bis zu START_CONFIRM_SECONDS auf die Übernahme gewartet, dann erneut gesendet.

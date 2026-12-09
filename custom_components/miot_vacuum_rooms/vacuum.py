@@ -12,13 +12,22 @@ from homeassistant.components.vacuum import (
     VacuumActivity,
     VacuumEntityFeature,
 )
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_state_change_event,
+)
 
-from .const import DOMAIN, MODE_CUSTOM, PROBLEM_NONE, SELECTS
+from .const import (
+    DOMAIN,
+    MODE_CUSTOM,
+    PAUSE_DEBOUNCE_SECONDS,
+    PROBLEM_NONE,
+    SELECTS,
+)
 from .controller import _UNAVAILABLE, MiotVacuumConfigEntry, VacuumController
 
 # Schlüssel der Reparaturmeldung in Core (homeassistant.components.vacuum)
@@ -82,6 +91,8 @@ class MiotRoomsVacuum(StateVacuumEntity):
         self._attr_unique_id = f"{controller.entry.entry_id}_vacuum"
         self._attr_device_info = controller.device_info
         self._logged_states: set[str] = set()
+        self._pause_unsub: CALLBACK_TYPE | None = None
+        self._pause_confirmed = False
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -107,24 +118,61 @@ class MiotRoomsVacuum(StateVacuumEntity):
 
     # --- Zustand ---------------------------------------------------------
 
+    async def async_will_remove_from_hass(self) -> None:
+        self._cancel_pause_timer()
+
+    def _cancel_pause_timer(self) -> None:
+        if self._pause_unsub is not None:
+            self._pause_unsub()
+            self._pause_unsub = None
+        self._pause_confirmed = False
+
+    @callback
+    def _pause_elapsed(self, _now: Any) -> None:
+        self._pause_unsub = None
+        self._pause_confirmed = True
+        self._update()
+        self.async_write_ha_state()
+
     @callback
     def _changed(self, event: Event) -> None:
         self._update()
         self.async_write_ha_state()
 
+    def _debounced_pause(self, previous: VacuumActivity | None) -> VacuumActivity | None:
+        """PAUSED in der Station erst nach PAUSE_DEBOUNCE_SECONDS stabilem Zustand.
+
+        Bis dahin bleibt die vorige Aktivität stehen. Beim ersten Zustand nach
+        dem Hinzufügen und bei schon angezeigter Pause gibt es keine Verzögerung.
+        """
+        if (
+            self._pause_confirmed
+            or previous is None
+            or previous == VacuumActivity.PAUSED
+        ):
+            return VacuumActivity.PAUSED
+        if self._pause_unsub is None:
+            self._pause_unsub = async_call_later(
+                self.hass, PAUSE_DEBOUNCE_SECONDS, self._pause_elapsed
+            )
+        return previous
+
     def _update(self) -> None:
         state = self._controller.state("vacuum")
+        previous = self._attr_activity
         self._attr_available = state not in _UNAVAILABLE
         self._attr_activity = _ACTIVITIES.get(state) if state else None
         # In der Station, aber ein Auftrag ist offen: pausiert (Mopp waschen
         # mitten im Auftrag, oder pausiert und zurückgeschickt) zeigt
         # "pausiert", ein laufender (Mopp waschen vor dem Losfahren) "reinigt".
         if state in _AT_BASE and self._controller.job_pending:
-            self._attr_activity = (
-                VacuumActivity.PAUSED
-                if self._controller.job_paused
-                else VacuumActivity.CLEANING
-            )
+            if self._controller.job_paused:
+                self._attr_activity = self._debounced_pause(previous)
+            else:
+                self._cancel_pause_timer()
+                self._attr_activity = VacuumActivity.CLEANING
+        else:
+            self._cancel_pause_timer()
         problem = self._controller.problem
         has_problem = problem is not None and problem[0] != PROBLEM_NONE
         if has_problem and state not in _UNAVAILABLE:

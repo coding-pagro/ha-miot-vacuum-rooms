@@ -2,18 +2,25 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
 
 from homeassistant.components.vacuum import DOMAIN as VACUUM_DOMAIN, VacuumActivity
 from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 from custom_components.miot_vacuum_rooms.const import (
     CONF_ROOMS,
     CONF_SOURCES,
     DOMAIN,
+    PAUSE_DEBOUNCE_SECONDS,
 )
 from custom_components.miot_vacuum_rooms.discovery import discover_sources
 
@@ -57,6 +64,10 @@ async def test_station_error_4502_and_back(hass: HomeAssistant, build_device) ->
     assert vacuum.attributes["problem"] == "station_4502"
 
     hass.states.async_set(sensor_id("station_error"), "0")
+    await hass.async_block_till_done()
+    async_fire_time_changed(
+        hass, dt_util.utcnow() + timedelta(seconds=PAUSE_DEBOUNCE_SECONDS + 1)
+    )
     sensor, vacuum = await _states(hass, entry)
     assert sensor.state == "none"
     assert vacuum.state == VacuumActivity.PAUSED
