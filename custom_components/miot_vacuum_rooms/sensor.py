@@ -44,7 +44,12 @@ class ProblemSensor(SensorEntity):
         self._update()
         tracked = [
             entity_id
-            for role in ("prop_error", "prop_station_error")
+            for role in (
+                "prop_error",
+                "prop_station_error",
+                "prop_clean_water",
+                "prop_drain_water",
+            )
             if (entity_id := self._controller.entity_id(role)) is not None
         ]
         if tracked:
@@ -69,6 +74,8 @@ class ProblemSensor(SensorEntity):
         self._attr_extra_state_attributes = {
             "robot_error_code": robot,
             "station_error_code": station,
+            "fresh_water_tank": self._controller.state("prop_clean_water"),
+            "dirty_water_tank": self._controller.state("prop_drain_water"),
         }
 
 

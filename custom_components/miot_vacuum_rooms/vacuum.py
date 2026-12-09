@@ -107,6 +107,7 @@ class MiotRoomsVacuum(StateVacuumEntity):
                 "prop_robot_status",
                 "prop_error",
                 "prop_station_error",
+                "prop_clean_water",
             )
             if (entity_id := self._controller.entity_id(role)) is not None
         ]

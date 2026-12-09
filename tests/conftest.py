@@ -34,6 +34,8 @@ SENSOR = {
     "error": "error_p_17_35",
     "station_error": "station_error_p_17_79",
     "water_tank": "clean_water_cistern_p_17_51",
+    "drain_tank": "drain_cistern_p_17_52",
+    "dust_bag": "dust_bag_p_17_53",
 }
 
 
@@ -105,6 +107,8 @@ def build_device(hass: HomeAssistant):
         hass.states.async_set(sensor_id("error"), "0")
         hass.states.async_set(sensor_id("station_error"), "0")
         hass.states.async_set(sensor_id("water_tank"), "Normal")
+        hass.states.async_set(sensor_id("drain_tank"), "Nor")
+        hass.states.async_set(sensor_id("dust_bag"), "Nor")
         if not any(part in BUTTON["stop_clean"] for part in skip):
             # Tasten von Xiaomi Home haben bis zum ersten Drücken "unknown"
             hass.states.async_set(button_id("stop_clean"), "unknown")

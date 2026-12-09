@@ -52,6 +52,10 @@ OPTIONAL_ROLES: dict[str, tuple[str, str, int]] = {
     # robot-status (p_17_49): unterscheidet Mopp-Waschen mitten im Auftrag
     # von einem echt pausierten Auftrag in der Station.
     "prop_robot_status": ("sensor", "p", 49),
+    # Tanksensoren der Station: Frischwassertank (clean-water-cistern) und
+    # Schmutzwassertank (drain-cistern). Nur für Details zum Stationsfehler.
+    "prop_clean_water": ("sensor", "p", 51),
+    "prop_drain_water": ("sensor", "p", 52),
 }
 
 # clean-type für start-clean
@@ -145,15 +149,22 @@ PROBLEM_NONE = "none"
 PROBLEM_ROBOT_UNKNOWN = "robot_unknown"
 PROBLEM_STATION_UNKNOWN = "station_unknown"
 ROBOT_ERROR_CODES: dict[int, str] = {}
+STATION_CODE_WATER = 4502
 STATION_ERROR_CODES: dict[int, str] = {
-    4502: "station_4502",  # zu wenig Wasser oder kein Schmutzwassertank
+    STATION_CODE_WATER: "station_4502",  # zu wenig Wasser oder kein Schmutzwassertank
 }
+# 4502 mit leerem Frischwassertank: der Sensor (p_17_51) meldet dann "Uninstalled"
+# (am Gerät bestätigt, Tank eingesetzt und leer). "FluidLow" ist laut Optionsliste
+# des Sensors "Wasser knapp" und wird gleich behandelt, am Gerät nicht gesehen.
+STATION_4502_FRESH_WATER = "station_4502_fresh_water"
+CLEAN_WATER_LOW = ("Uninstalled", "FluidLow")
 PROBLEM_OPTIONS = [
     PROBLEM_NONE,
     PROBLEM_ROBOT_UNKNOWN,
     PROBLEM_STATION_UNKNOWN,
     *ROBOT_ERROR_CODES.values(),
     *STATION_ERROR_CODES.values(),
+    STATION_4502_FRESH_WATER,
 ]
 
 # Sensor "Räume im aktuellen Lauf": Zustände ohne Raumnamen. clean-values

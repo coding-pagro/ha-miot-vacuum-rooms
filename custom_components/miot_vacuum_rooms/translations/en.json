@@ -162,7 +162,8 @@
             "state": {
               "robot_unknown": "Robot error (unknown code)",
               "station_unknown": "Station error (unknown code)",
-              "station_4502": "Not enough water or no dirty water tank installed"
+              "station_4502": "Not enough water or no dirty water tank installed",
+              "station_4502_fresh_water": "Fresh water tank empty or not detected"
             }
           }
         }
@@ -175,7 +176,8 @@
           "none": "No problem",
           "robot_unknown": "Robot error (unknown code)",
           "station_unknown": "Station error (unknown code)",
-          "station_4502": "Not enough water or no dirty water tank installed"
+          "station_4502": "Not enough water or no dirty water tank installed",
+          "station_4502_fresh_water": "Fresh water tank empty or not detected"
         },
         "state_attributes": {
           "robot_error_code": {
@@ -183,6 +185,12 @@
           },
           "station_error_code": {
             "name": "Station error code"
+          },
+          "fresh_water_tank": {
+            "name": "Fresh water tank"
+          },
+          "dirty_water_tank": {
+            "name": "Dirty water tank"
           }
         }
       },
