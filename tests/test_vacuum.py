@@ -134,6 +134,28 @@ async def test_activity_with_job_status(
     assert hass.states.get(_vacuum(hass, entry)).state == expected
 
 
+@pytest.mark.parametrize(
+    ("robot_status", "expected"),
+    [
+        ("WashMop", "cleaning"),  # Mopp-Waschen mitten im Auftrag (am Gerät gesehen)
+        ("BackWashMop", "cleaning"),
+        ("Charging", "paused"),  # echt pausiert in der Station
+        ("ChargeAsleep", "paused"),
+        ("unavailable", "paused"),
+    ],
+)
+async def test_area_pause_while_washing_pads_is_cleaning(
+    hass: HomeAssistant, build_device, robot_status: str, expected: str
+) -> None:
+    """Der Roboter setzt beim Mopp-Waschen den Auftrag selbst auf "Area Pause"."""
+    entry, _ = await _setup(hass, build_device)
+    hass.states.async_set(VACUUM, "docked")
+    hass.states.async_set(sensor_id("task"), "Area Pause")
+    hass.states.async_set(sensor_id("robot_status"), robot_status)
+    await hass.async_block_till_done()
+    assert hass.states.get(_vacuum(hass, entry)).state == expected
+
+
 async def test_start_refused_when_paused_at_base(
     hass: HomeAssistant, build_device
 ) -> None:

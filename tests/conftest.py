@@ -26,6 +26,7 @@ BUTTON = {
 SENSOR = {
     "values": "clean_values_p_17_34",
     "task": "clean_type_status_p_17_9",
+    "robot_status": "robot_status_p_17_49",
     "mode": "clean_mode_p_17_10",
     "fan": "fan_mode_p_17_13",
     "count": "clean_count_p_17_14",
@@ -100,6 +101,7 @@ def build_device(hass: HomeAssistant):
         hass.states.async_set(sensor_id("route"), "Fine")
         hass.states.async_set(sensor_id("values"), "")
         hass.states.async_set(sensor_id("task"), "Idle")
+        hass.states.async_set(sensor_id("robot_status"), "Charging")
         hass.states.async_set(sensor_id("error"), "0")
         hass.states.async_set(sensor_id("station_error"), "0")
         hass.states.async_set(sensor_id("water_tank"), "Normal")

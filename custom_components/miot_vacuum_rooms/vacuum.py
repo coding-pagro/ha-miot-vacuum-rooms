@@ -93,6 +93,7 @@ class MiotRoomsVacuum(StateVacuumEntity):
                 "prop_fan",
                 "prop_mode",
                 "prop_task",
+                "prop_robot_status",
                 "prop_error",
                 "prop_station_error",
             )

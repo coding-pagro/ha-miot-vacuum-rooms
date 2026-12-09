@@ -29,6 +29,7 @@ from .const import (
     PROBLEM_ROBOT_UNKNOWN,
     PROBLEM_STATION_UNKNOWN,
     ROBOT_ERROR_CODES,
+    ROBOT_STATUS_WASHING,
     SELECTS,
     START_ATTEMPTS,
     START_CONFIRM_SECONDS,
@@ -506,8 +507,18 @@ class VacuumController:
 
     @property
     def job_paused(self) -> bool:
+        """Auftragsstatus "... Pause" und der Roboter wäscht nicht gerade den Mopp."""
         task = self.state("prop_task")
-        return task is not None and task.endswith(TASK_PAUSE_SUFFIX)
+        return (
+            task is not None
+            and task.endswith(TASK_PAUSE_SUFFIX)
+            and not self.pads_washing
+        )
+
+    @property
+    def pads_washing(self) -> bool:
+        """Der Roboter wäscht den Mopp (optionale Rolle, sonst immer False)."""
+        return self.state("prop_robot_status") in ROBOT_STATUS_WASHING
 
     def _error_code(self, role: str) -> int | None:
         value = self.state(role)
