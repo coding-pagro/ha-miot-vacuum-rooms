@@ -149,8 +149,9 @@ PROBLEM_NONE = "none"
 PROBLEM_ROBOT_UNKNOWN = "robot_unknown"
 PROBLEM_STATION_UNKNOWN = "station_unknown"
 ROBOT_ERROR_CODES: dict[int, str] = {}
+STATION_CODE_WATER = 4502
 STATION_ERROR_CODES: dict[int, str] = {
-    4502: "station_4502",  # zu wenig Wasser oder kein Schmutzwassertank
+    STATION_CODE_WATER: "station_4502",  # zu wenig Wasser oder kein Schmutzwassertank
 }
 # 4502 mit leerem Frischwassertank: der Sensor (p_17_51) meldet dann "Uninstalled"
 # (am Gerät bestätigt, Tank eingesetzt und leer). "FluidLow" ist laut Optionsliste

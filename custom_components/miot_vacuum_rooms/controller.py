@@ -35,6 +35,7 @@ from .const import (
     START_ATTEMPTS,
     START_CONFIRM_SECONDS,
     STATION_4502_FRESH_WATER,
+    STATION_CODE_WATER,
     STATION_ERROR_CODES,
     TASK_IDLE,
     TASK_PAUSE_SUFFIX,
@@ -545,7 +546,7 @@ class VacuumController:
         if station:
             key = STATION_ERROR_CODES.get(station, PROBLEM_STATION_UNKNOWN)
             if (
-                station == 4502
+                station == STATION_CODE_WATER
                 and self.state("prop_clean_water") in CLEAN_WATER_LOW
             ):
                 key = STATION_4502_FRESH_WATER
