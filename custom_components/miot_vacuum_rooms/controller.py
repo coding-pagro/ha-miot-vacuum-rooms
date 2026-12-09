@@ -18,6 +18,7 @@ from .const import (
     ATTR_MODE,
     CLEAN_TYPE_AREA,
     CLEAN_TYPE_FULL,
+    CLEAN_WATER_LOW,
     CONF_REQUIRE_DOCKED,
     CONF_ROOMS,
     CONF_SOURCES,
@@ -32,6 +33,7 @@ from .const import (
     SELECTS,
     START_ATTEMPTS,
     START_CONFIRM_SECONDS,
+    STATION_4502_FRESH_WATER,
     STATION_ERROR_CODES,
     TASK_IDLE,
     TASK_PAUSE_SUFFIX,
@@ -531,11 +533,13 @@ class VacuumController:
         if robot:
             return ROBOT_ERROR_CODES.get(robot, PROBLEM_ROBOT_UNKNOWN), robot, station
         if station:
-            return (
-                STATION_ERROR_CODES.get(station, PROBLEM_STATION_UNKNOWN),
-                robot,
-                station,
-            )
+            key = STATION_ERROR_CODES.get(station, PROBLEM_STATION_UNKNOWN)
+            if (
+                key == STATION_ERROR_CODES.get(4502)
+                and self.state("prop_clean_water") in CLEAN_WATER_LOW
+            ):
+                key = STATION_4502_FRESH_WATER
+            return key, robot, station
         if robot is None or station is None:
             return None
         return PROBLEM_NONE, robot, station

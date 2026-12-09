@@ -201,7 +201,7 @@ So while the cleaning mode is *Customised*, the vacuum entity **hides its fan sp
 
 The robot and its station report error codes as numbers (`0` = no error) in two sensors of the Xiaomi Home integration: `error` (`p_17_35`, robot) and `station_error` (`p_17_79`, station). This integration turns them into text:
 
-- **Problem sensor** (diagnostic, on the integration's device): `No problem` while both codes are `0`, otherwise the translated text for the code. Unknown non-zero codes show as "Robot error (unknown code)" / "Station error (unknown code)"; the underlying state value, for automations, is `robot_unknown` / `station_unknown`. If both report an error at the same time, the robot error decides the text; the station code stays visible in its attribute. The raw codes are always available as the attributes `robot_error_code` and `station_error_code`. The sensor is unavailable when the source sensors are.
+- **Problem sensor** (diagnostic, on the integration's device): `No problem` while both codes are `0`, otherwise the translated text for the code. Unknown non-zero codes show as "Robot error (unknown code)" / "Station error (unknown code)"; the underlying state value, for automations, is `robot_unknown` / `station_unknown`. If both report an error at the same time, the robot error decides the text; the station code stays visible in its attribute. The raw codes are always available as the attributes `robot_error_code` and `station_error_code`; the raw states of the station's tank sensors as `fresh_water_tank` (`p_17_51`) and `dirty_water_tank` (`p_17_52`), empty if the device has no such sensor. The sensor is unavailable when the source sensors are.
 - **Vacuum entity:** while a code is non-zero it shows **Error** (instead of Paused/Docked) and has the translated problem as the attribute `problem`. When the code returns to `0`, it shows its normal state again.
 - Build notifications or automations on the problem sensor; this integration does not send any, and it cannot clear errors.
 
@@ -209,7 +209,7 @@ Known codes (only codes confirmed on the device are listed):
 
 | Source | Code | Meaning |
 |---|---|---|
-| Station | 4502 | Not enough water or no dirty water tank installed (the fresh water tank sensor then reads `Uninstalled`) |
+| Station | 4502 | Not enough water or no dirty water tank installed. With the fresh water tank sensor on `Uninstalled` (confirmed: tank inserted but empty) or `FluidLow` the problem sensor shows "Fresh water tank empty or not detected" (`station_4502_fresh_water`); otherwise the general text (`station_4502`). What the dirty water tank sensor reads for this code is not confirmed. |
 
 **Fresh water tank** (`clean_water_cistern_p_17_51`): `Normal`, `Uninstalled`, `Unusable`, `FluidLow`. Other station sensors on the device: dirty water tank `drain_cistern_p_17_52` (`Nor`, `Uninstall`, `Unusable`), mop wash tank `mop_clean_tank_p_17_54` and dust bag `dust_bag_p_17_53` (`Nor`, `Uninstall`).
 

@@ -46,6 +46,74 @@ async def test_no_problem(hass: HomeAssistant, build_device) -> None:
     assert vacuum.attributes["problem"] is None
 
 
+async def test_4502_with_empty_fresh_water_tank(
+    hass: HomeAssistant, build_device
+) -> None:
+    """Am Gerät am 09.12.: Tank eingesetzt und leer, Sensor "Uninstalled", Abwasser "Nor"."""
+    entry, _ = await _setup(hass, build_device)
+    hass.states.async_set(sensor_id("station_error"), "4502")
+    sensor, vacuum = await _states(hass, entry)
+    assert sensor.state == "station_4502"  # Frischwassertank noch "Normal"
+    hass.states.async_set(sensor_id("water_tank"), "Uninstalled")
+    sensor, vacuum = await _states(hass, entry)
+    assert sensor.state == "station_4502_fresh_water"
+    assert vacuum.state == VacuumActivity.ERROR
+    assert vacuum.attributes["problem"] == "station_4502_fresh_water"
+    assert sensor.attributes["station_error_code"] == 4502
+    assert sensor.attributes["fresh_water_tank"] == "Uninstalled"
+    assert sensor.attributes["dirty_water_tank"] == "Nor"
+
+    hass.states.async_set(sensor_id("water_tank"), "Normal")  # Tank gefüllt
+    sensor, _ = await _states(hass, entry)
+    assert sensor.state == "station_4502"
+    hass.states.async_set(sensor_id("station_error"), "0")
+    sensor, _ = await _states(hass, entry)
+    assert sensor.state == "none"
+
+
+@pytest.mark.parametrize(
+    ("fresh", "expected"),
+    [
+        ("FluidLow", "station_4502_fresh_water"),
+        ("Unusable", "station_4502"),  # Bedeutung nicht bestätigt: allgemeiner Text
+        ("Normal", "station_4502"),
+        ("unavailable", "station_4502"),
+    ],
+)
+async def test_4502_fresh_water_states(
+    hass: HomeAssistant, build_device, fresh: str, expected: str
+) -> None:
+    entry, _ = await _setup(hass, build_device)
+    hass.states.async_set(sensor_id("water_tank"), fresh)
+    hass.states.async_set(sensor_id("station_error"), "4502")
+    sensor, _ = await _states(hass, entry)
+    assert sensor.state == expected
+
+
+async def test_robot_error_ignores_water_tank(
+    hass: HomeAssistant, build_device
+) -> None:
+    entry, _ = await _setup(hass, build_device)
+    hass.states.async_set(sensor_id("water_tank"), "Uninstalled")
+    hass.states.async_set(sensor_id("error"), "4003")
+    sensor, _ = await _states(hass, entry)
+    assert sensor.state != "station_4502_fresh_water"
+
+
+async def test_4502_without_tank_sensors(hass: HomeAssistant, build_device) -> None:
+    """Geräte ohne p_17_51 und p_17_52: allgemeiner Text, Attribute leer."""
+    entry, _ = await _setup(
+        hass,
+        lambda: build_device(skip=("clean_water_cistern_p_17_51", "drain_cistern_p_17_52")),
+    )
+    assert entry.runtime_data.entity_id("prop_clean_water") is None
+    hass.states.async_set(sensor_id("station_error"), "4502")
+    sensor, _ = await _states(hass, entry)
+    assert sensor.state == "station_4502"
+    assert sensor.attributes["fresh_water_tank"] is None
+    assert sensor.attributes["dirty_water_tank"] is None
+
+
 async def test_station_error_4502_and_back(hass: HomeAssistant, build_device) -> None:
     entry, _ = await _setup(hass, build_device)
     hass.states.async_set(sensor_id("task"), "Area Pause")
