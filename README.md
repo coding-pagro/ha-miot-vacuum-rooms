@@ -35,6 +35,7 @@ The integration's UI is available in English and German.
   - Optional:
     - Button `stop_clean_a_17_3` (`button`): without it, Stop cannot end a job on the dock. Xiaomi Home creates it, but it may be disabled; enable it under the device's entities.
     - Sensor `robot_status_p_17_49` (`sensor`): distinguishes mid-job mop washing from a paused job on the dock. Without it (or if disabled), mop washing during a job still shows as Paused.
+    - Sensors `clean_water_cistern_p_17_51` and `drain_cistern_p_17_52` (`sensor`): add fresh-water detail to station error `4502` and expose raw tank states on the problem sensor. Without them (or if disabled), `4502` shows the general text and the tank attributes stay empty.
 - Existing setups pick up sensors added in later versions (such as `p_17_9`) automatically on the next start.
 - If one of them is missing, the setup names it.
 
@@ -205,7 +206,7 @@ The robot and its station report error codes as numbers (`0` = no error) in two 
 
 - **Problem sensor** (diagnostic, on the integration's device): `No problem` while both codes are `0`, otherwise the translated text for the code. Unknown non-zero codes show as "Robot error (unknown code)" / "Station error (unknown code)"; the underlying state value, for automations, is `robot_unknown` / `station_unknown`. If both report an error at the same time, the robot error decides the text; the station code stays visible in its attribute. The raw codes are always available as the attributes `robot_error_code` and `station_error_code`; the raw states of the station's tank sensors as `fresh_water_tank` (`p_17_51`) and `dirty_water_tank` (`p_17_52`), empty if the device has no such sensor. The sensor is unavailable when the source sensors are.
 - **Vacuum entity:** while a code is non-zero it shows **Error** (instead of Paused/Docked) and has the translated problem as the attribute `problem`. When the code returns to `0`, it shows its normal state again.
-- Build notifications or automations on the problem sensor; this integration does not send any, and it cannot clear errors.
+- Build notifications or automations on the problem sensor; this integration does not send any, and it cannot clear errors. To catch any `4502` error regardless of its cause, check the `station_error_code` attribute (or trigger on a change from `none`), since `4502` with an empty fresh water tank uses its own state (`station_4502_fresh_water`).
 
 Known codes (only codes confirmed on the device are listed):
 
@@ -246,7 +247,7 @@ The integration stores its source entities (the Xiaomi vacuum and the action, se
 
 What cannot be fixed this way shows up under **Settings → System → Repairs**:
 
-- **Source entities missing** (error): required sources that could not be found on the device, for example `sensor p_17_34`. Check in Xiaomi Home that the device and these entities still exist. If they do not come back, remove the vacuum from this integration and set it up again. Missing optional sources (`stop_clean_a_17_3`, `robot_status_p_17_49`) do not raise this message.
+- **Source entities missing** (error): required sources that could not be found on the device, for example `sensor p_17_34`. Check in Xiaomi Home that the device and these entities still exist. If they do not come back, remove the vacuum from this integration and set it up again. Missing optional sources (`stop_clean_a_17_3`, `robot_status_p_17_49`, `clean_water_cistern_p_17_51`, `drain_cistern_p_17_52`) do not raise this message.
 - **Source entities disabled** (warning): sources that are disabled in Home Assistant, listed by entity ID. Enable them under Settings → Entities. The integration does not enable them by itself.
 
 Both messages appear and disappear without a restart: the integration checks again a few seconds after a source entity, an entity with a matching number or an entity on the Xiaomi device is added, removed, renamed, enabled or disabled. If that check finds a replacement, the integration reloads itself. While the integration entry is disabled, it shows no messages. The messages have no repair dialog.

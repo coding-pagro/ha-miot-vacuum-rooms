@@ -545,7 +545,7 @@ class VacuumController:
         if station:
             key = STATION_ERROR_CODES.get(station, PROBLEM_STATION_UNKNOWN)
             if (
-                key == STATION_ERROR_CODES.get(4502)
+                station == 4502
                 and self.state("prop_clean_water") in CLEAN_WATER_LOW
             ):
                 key = STATION_4502_FRESH_WATER
