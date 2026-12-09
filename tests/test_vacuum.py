@@ -14,7 +14,7 @@ from pytest_homeassistant_custom_component.common import (
 
 from homeassistant.components.vacuum import DOMAIN as VACUUM_DOMAIN, VacuumEntityFeature
 from homeassistant.const import EVENT_CALL_SERVICE
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
@@ -181,9 +181,12 @@ async def test_wash_sequence_does_not_flicker_to_paused(
     entry, _ = await _setup(hass, build_device)
     entity_id = _vacuum(hass, entry)
     seen: list[str] = []
-    async_track_state_change_event(
-        hass, [entity_id], lambda event: seen.append(event.data["new_state"].state)
-    )
+
+    @callback
+    def _record(event) -> None:
+        seen.append(event.data["new_state"].state)
+
+    async_track_state_change_event(hass, [entity_id], _record)
     hass.states.async_set(VACUUM, "cleaning")
     hass.states.async_set(sensor_id("task"), "Area Clean")
     await hass.async_block_till_done()
@@ -199,6 +202,65 @@ async def test_wash_sequence_does_not_flicker_to_paused(
     await _after_pause_debounce(hass)
     assert "paused" not in seen
     assert hass.states.get(entity_id).state == "cleaning"
+
+
+async def test_pause_at_base_is_delayed_until_stable(
+    hass: HomeAssistant, build_device
+) -> None:
+    """Vor Ablauf der Verzögerung bleibt die vorige Aktivität, danach "paused"."""
+    entry, _ = await _setup(hass, build_device)
+    entity_id = _vacuum(hass, entry)
+    hass.states.async_set(VACUUM, "returning")
+    hass.states.async_set(sensor_id("task"), "Area Pause")
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id).state == "returning"
+    hass.states.async_set(VACUUM, "docked")
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id).state == "returning"  # noch nicht stabil
+    await _after_pause_debounce(hass)
+    assert hass.states.get(entity_id).state == "paused"
+
+
+async def test_pause_timer_cancelled_on_unload(
+    hass: HomeAssistant, build_device
+) -> None:
+    entry, _ = await _setup(hass, build_device)
+    hass.states.async_set(VACUUM, "docked")
+    hass.states.async_set(sensor_id("task"), "Area Pause")
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    await _after_pause_debounce(hass)  # darf nicht mehr auf die Entität schreiben
+
+
+async def test_pause_without_robot_status_sensor(
+    hass: HomeAssistant, build_device
+) -> None:
+    """Geräte ohne p_17_49: wie bisher, "pausiert" aus dem Auftragsstatus."""
+    entry, _ = await _setup(
+        hass, lambda: build_device(skip=("robot_status_p_17_49",))
+    )
+    assert entry.runtime_data.entity_id("prop_robot_status") is None
+    hass.states.async_set(VACUUM, "docked")
+    hass.states.async_set(sensor_id("task"), "Area Pause")
+    await hass.async_block_till_done()
+    await _after_pause_debounce(hass)
+    assert hass.states.get(_vacuum(hass, entry)).state == "paused"
+
+
+async def test_start_still_refused_while_washing_pads(
+    hass: HomeAssistant, build_device
+) -> None:
+    """Auch ohne Dock-Prüfung: Auftragsstatus "Pause" in der Station sperrt den Start."""
+    entry, calls = await _setup(hass, build_device, **{CONF_REQUIRE_DOCKED: False})
+    hass.states.async_set(VACUUM, "docked")
+    hass.states.async_set(sensor_id("task"), "Area Pause")
+    hass.states.async_set(sensor_id("robot_status"), "WashMop")
+    await hass.async_block_till_done()
+    with pytest.raises(ServiceValidationError) as err:
+        await _call(hass, "start", _vacuum(hass, entry))
+    assert err.value.translation_key == "paused_at_base"
+    assert calls == []
 
 
 async def test_start_refused_when_paused_at_base(

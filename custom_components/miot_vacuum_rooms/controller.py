@@ -507,17 +507,16 @@ class VacuumController:
 
     @property
     def job_paused(self) -> bool:
-        """Auftragsstatus "... Pause" und der Roboter wäscht nicht gerade den Mopp."""
         task = self.state("prop_task")
-        return (
-            task is not None
-            and task.endswith(TASK_PAUSE_SUFFIX)
-            and not self.pads_washing
-        )
+        return task is not None and task.endswith(TASK_PAUSE_SUFFIX)
 
     @property
     def pads_washing(self) -> bool:
-        """Der Roboter wäscht den Mopp (optionale Rolle, sonst immer False)."""
+        """Der Roboter wäscht den Mopp (optionale Rolle, sonst immer False).
+
+        Dabei steht der Auftragsstatus auf "... Pause", der Auftrag läuft aber.
+        job_paused bleibt der rohe Auftragsstatus (Startsperre, Diagnose).
+        """
         return self.state("prop_robot_status") in ROBOT_STATUS_WASHING
 
     def _error_code(self, role: str) -> int | None:

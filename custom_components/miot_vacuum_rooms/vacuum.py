@@ -110,6 +110,7 @@ class MiotRoomsVacuum(StateVacuumEntity):
             )
             if (entity_id := self._controller.entity_id(role)) is not None
         ]
+        self.async_on_remove(self._cancel_pause_timer)
         self._update()
         if tracked:
             self.async_on_remove(
@@ -117,9 +118,6 @@ class MiotRoomsVacuum(StateVacuumEntity):
             )
 
     # --- Zustand ---------------------------------------------------------
-
-    async def async_will_remove_from_hass(self) -> None:
-        self._cancel_pause_timer()
 
     def _cancel_pause_timer(self) -> None:
         if self._pause_unsub is not None:
@@ -142,13 +140,12 @@ class MiotRoomsVacuum(StateVacuumEntity):
     def _debounced_pause(self, previous: VacuumActivity | None) -> VacuumActivity | None:
         """PAUSED in der Station erst nach PAUSE_DEBOUNCE_SECONDS stabilem Zustand.
 
-        Bis dahin bleibt die vorige Aktivität stehen. Beim ersten Zustand nach
-        dem Hinzufügen und bei schon angezeigter Pause gibt es keine Verzögerung.
+        Bis dahin bleibt die vorige Aktivität stehen. Ohne vorige Aktivität, bei schon angezeigter Pause und nach einem
+        Fehler gibt es keine Verzögerung.
         """
         if (
             self._pause_confirmed
-            or previous is None
-            or previous == VacuumActivity.PAUSED
+            or previous in (None, VacuumActivity.PAUSED, VacuumActivity.ERROR)
         ):
             return VacuumActivity.PAUSED
         if self._pause_unsub is None:
@@ -162,11 +159,12 @@ class MiotRoomsVacuum(StateVacuumEntity):
         previous = self._attr_activity
         self._attr_available = state not in _UNAVAILABLE
         self._attr_activity = _ACTIVITIES.get(state) if state else None
-        # In der Station, aber ein Auftrag ist offen: pausiert (Mopp waschen
-        # mitten im Auftrag, oder pausiert und zurückgeschickt) zeigt
-        # "pausiert", ein laufender (Mopp waschen vor dem Losfahren) "reinigt".
+        # In der Station, aber ein Auftrag ist offen: "pausiert" nur, wenn der
+        # Auftrag pausiert und zurückgeschickt wurde. Ein laufender Auftrag
+        # (Mopp waschen vor dem Losfahren oder mitten im Auftrag, dort steht
+        # der Auftragsstatus trotzdem auf "Pause") zeigt "reinigt".
         if state in _AT_BASE and self._controller.job_pending:
-            if self._controller.job_paused:
+            if self._controller.job_paused and not self._controller.pads_washing:
                 self._attr_activity = self._debounced_pause(previous)
             else:
                 self._cancel_pause_timer()
@@ -176,6 +174,7 @@ class MiotRoomsVacuum(StateVacuumEntity):
         problem = self._controller.problem
         has_problem = problem is not None and problem[0] != PROBLEM_NONE
         if has_problem and state not in _UNAVAILABLE:
+            self._cancel_pause_timer()
             self._attr_activity = VacuumActivity.ERROR
         if state not in _UNAVAILABLE and state not in _ACTIVITIES:
             if state not in self._logged_states:
