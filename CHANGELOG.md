@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.4.0](https://github.com/coding-pagro/ha-miot-vacuum-rooms/compare/v0.3.0...v0.4.0) (2026-12-09)
+
+
+### Features
+
+* Frischwassertank beim Stationsfehler 4502 anzeigen ([fa2ed2f](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/fa2ed2f597fcfd8f6bc9d4371a0190a7f12a5c02))
+* Frischwassertank beim Stationsfehler 4502 anzeigen ([09bad78](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/09bad78800f536d445a3b1cef651a20a404af35a))
+
+
+### Bug Fixes
+
+* "pausiert" in der Station erst nach 2 s stabilem Zustand anzeigen ([067bd35](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/067bd35a0a5e6d488901bed2246aad0985a09c5b))
+* Mopp-Waschen mitten im Auftrag nicht mehr als pausiert anzeigen ([7987a1c](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/7987a1c2f3974a6dc495c5dbe835ec521df9f11c))
+* Mopp-Waschen mitten im Auftrag nicht mehr als pausiert anzeigen ([6d69ad5](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/6d69ad522c4cfd56a5f6982a8205d66377c25c03))
+* Review-Befunde zur Pause-Anzeige einarbeiten ([c567450](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/c5674505693dd6eeed4da508363e9e0ed370cd23))
+* Review-Kleinigkeiten zu Tanksensoren und 4502 einarbeiten ([1a475c3](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/1a475c3c6fd3d2634e619beea8060d61d56dbe47))
+
 ## [0.3.0](https://github.com/coding-pagro/ha-miot-vacuum-rooms/compare/v0.2.0...v0.3.0) (2026-12-03)
 
 
