@@ -446,6 +446,29 @@ async def test_existing_entry_gets_optional_stop_clean(
     assert entry.runtime_data.entity_id("act_stop_clean") == button_id("stop_clean")
 
 
+async def test_existing_entry_gets_optional_robot_status(
+    hass: HomeAssistant, build_device
+) -> None:
+    """Einträge von vor der Rolle prop_robot_status bekommen den Sensor beim Start."""
+    build_device()
+    sources = discover_sources(hass, VACUUM)
+    assert "prop_robot_status" in sources
+    old = {role: rid for role, rid in sources.items() if role != "prop_robot_status"}
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Robbi",
+        unique_id=sources["vacuum"],
+        data={CONF_SOURCES: old},
+        options={CONF_ROOMS: ROOMS},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.runtime_data.entity_id("prop_robot_status") == sensor_id(
+        "robot_status"
+    )
+
+
 async def test_clean_rooms_unknown_room(hass: HomeAssistant, build_device) -> None:
     _, calls = await _setup(hass, build_device)
     with pytest.raises(ServiceValidationError):

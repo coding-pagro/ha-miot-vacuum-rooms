@@ -32,7 +32,9 @@ The integration's UI is available in English and German.
 - The device has entities with these suffixes (service 17):
   - Actions (`notify`): `a_17_1`, `a_17_26`, `a_17_27`, `a_17_28`, `a_17_46`, `a_17_50`
   - Sensors (`sensor`): `p_17_9`, `p_17_10`, `p_17_13`, `p_17_14`, `p_17_34`, `p_17_35`, `p_17_65`, `p_17_79`
-  - Optional: the button `stop_clean_a_17_3` (`button`). Without it, Stop cannot end a job on the dock. Xiaomi Home creates it, but it may be disabled; enable it under the device's entities.
+  - Optional:
+    - Button `stop_clean_a_17_3` (`button`): without it, Stop cannot end a job on the dock. Xiaomi Home creates it, but it may be disabled; enable it under the device's entities.
+    - Sensor `robot_status_p_17_49` (`sensor`): distinguishes mid-job mop washing from a paused job on the dock. Without it (or if disabled), mop washing during a job still shows as Paused.
 - Existing setups pick up sensors added in later versions (such as `p_17_9`) automatically on the next start.
 - If one of them is missing, the setup names it.
 
@@ -165,7 +167,7 @@ The sensor **"Rooms in current run"** (on the integration's device) shows which 
 
 ## Vacuum entity
 
-The integration adds its own vacuum entity (`vacuum.<device>`) to its device. It mirrors the state of the Xiaomi vacuum and is unavailable when that one is. One difference: when the robot is on its dock but a job is open, it does not show Docked. With a paused job (job status ends in `Pause`, e.g. after "return to base" during a run, or while the mop is washed in the middle of a job) it shows **Paused**, with a running job (e.g. washing the mop before it drives off) **Cleaning**. While the robot or its station reports an error code it shows **Error** (see Problems and error codes). The Xiaomi entity starts without a room selection, with whatever global mode is set, and even in the middle of a job. This entity does not:
+The integration adds its own vacuum entity (`vacuum.<device>`) to its device. It mirrors the state of the Xiaomi vacuum and is unavailable when that one is. One difference: when the robot is on its dock but a job is open, it does not show Docked. With a paused job (job status ends in `Pause`, e.g. after "return to base" during a run) it shows **Paused** once the state has been stable for 2 s, with a running job (washing the mop before it drives off, or in the middle of a job when `robot_status` `p_17_49` reports `WashMop` / `BackWashMop`) **Cleaning**. Without `p_17_49`, mid-job mop washing shows **Paused**. While the robot or its station reports an error code it shows **Error** (see Problems and error codes). The Xiaomi entity starts without a room selection, with whatever global mode is set, and even in the middle of a job. This entity does not:
 
 | Button / action | What happens |
 |---|---|
@@ -244,7 +246,7 @@ The integration stores its source entities (the Xiaomi vacuum and the action, se
 
 What cannot be fixed this way shows up under **Settings → System → Repairs**:
 
-- **Source entities missing** (error): required sources that could not be found on the device, for example `sensor p_17_34`. Check in Xiaomi Home that the device and these entities still exist. If they do not come back, remove the vacuum from this integration and set it up again. A missing optional source (the stop-clean button) does not raise this message.
+- **Source entities missing** (error): required sources that could not be found on the device, for example `sensor p_17_34`. Check in Xiaomi Home that the device and these entities still exist. If they do not come back, remove the vacuum from this integration and set it up again. Missing optional sources (`stop_clean_a_17_3`, `robot_status_p_17_49`) do not raise this message.
 - **Source entities disabled** (warning): sources that are disabled in Home Assistant, listed by entity ID. Enable them under Settings → Entities. The integration does not enable them by itself.
 
 Both messages appear and disappear without a restart: the integration checks again a few seconds after a source entity, an entity with a matching number or an entity on the Xiaomi device is added, removed, renamed, enabled or disabled. If that check finds a replacement, the integration reloads itself. While the integration entry is disabled, it shows no messages. The messages have no repair dialog.
