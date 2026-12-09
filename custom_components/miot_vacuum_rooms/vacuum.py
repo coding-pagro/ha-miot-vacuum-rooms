@@ -119,6 +119,7 @@ class MiotRoomsVacuum(StateVacuumEntity):
 
     # --- Zustand ---------------------------------------------------------
 
+    @callback
     def _cancel_pause_timer(self) -> None:
         if self._pause_unsub is not None:
             self._pause_unsub()
@@ -140,8 +141,9 @@ class MiotRoomsVacuum(StateVacuumEntity):
     def _debounced_pause(self, previous: VacuumActivity | None) -> VacuumActivity | None:
         """PAUSED in der Station erst nach PAUSE_DEBOUNCE_SECONDS stabilem Zustand.
 
-        Bis dahin bleibt die vorige Aktivität stehen. Ohne vorige Aktivität, bei schon angezeigter Pause und nach einem
-        Fehler gibt es keine Verzögerung.
+        Bis dahin bleibt die vorige Aktivität stehen. Ohne vorige Aktivität,
+        bei schon angezeigter Pause und nach einem Fehler gibt es keine
+        Verzögerung.
         """
         if (
             self._pause_confirmed
@@ -159,11 +161,16 @@ class MiotRoomsVacuum(StateVacuumEntity):
         previous = self._attr_activity
         self._attr_available = state not in _UNAVAILABLE
         self._attr_activity = _ACTIVITIES.get(state) if state else None
+        problem = self._controller.problem
+        has_problem = problem is not None and problem[0] != PROBLEM_NONE
         # In der Station, aber ein Auftrag ist offen: "pausiert" nur, wenn der
         # Auftrag pausiert und zurückgeschickt wurde. Ein laufender Auftrag
         # (Mopp waschen vor dem Losfahren oder mitten im Auftrag, dort steht
         # der Auftragsstatus trotzdem auf "Pause") zeigt "reinigt".
-        if state in _AT_BASE and self._controller.job_pending:
+        if has_problem and state not in _UNAVAILABLE:
+            self._cancel_pause_timer()
+            self._attr_activity = VacuumActivity.ERROR
+        elif state in _AT_BASE and self._controller.job_pending:
             if self._controller.job_paused and not self._controller.pads_washing:
                 self._attr_activity = self._debounced_pause(previous)
             else:
@@ -171,11 +178,6 @@ class MiotRoomsVacuum(StateVacuumEntity):
                 self._attr_activity = VacuumActivity.CLEANING
         else:
             self._cancel_pause_timer()
-        problem = self._controller.problem
-        has_problem = problem is not None and problem[0] != PROBLEM_NONE
-        if has_problem and state not in _UNAVAILABLE:
-            self._cancel_pause_timer()
-            self._attr_activity = VacuumActivity.ERROR
         if state not in _UNAVAILABLE and state not in _ACTIVITIES:
             if state not in self._logged_states:
                 self._logged_states.add(state)

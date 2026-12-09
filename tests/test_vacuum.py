@@ -129,7 +129,7 @@ async def _after_pause_debounce(hass: HomeAssistant) -> None:
 @pytest.mark.parametrize(
     ("source", "task", "expected"),
     [
-        ("docked", "Area Pause", "paused"),  # Mopp waschen / zurückgeschickt
+        ("docked", "Area Pause", "paused"),  # pausiert und zurückgeschickt
         ("docked", "Full Pause", "paused"),
         ("docked", "Area Clean", "cleaning"),  # Mopp waschen vor dem Losfahren
         ("docked", "Area Resume", "cleaning"),
