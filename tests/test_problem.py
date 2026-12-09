@@ -59,7 +59,7 @@ async def test_station_error_4502_and_back(hass: HomeAssistant, build_device) ->
     hass.states.async_set(sensor_id("station_error"), "0")
     sensor, vacuum = await _states(hass, entry)
     assert sensor.state == "none"
-    assert vacuum.state == VacuumActivity.PAUSED
+    assert vacuum.state == VacuumActivity.PAUSED  # nach Fehler ohne Verzögerung
     assert vacuum.attributes["problem"] is None
 
 

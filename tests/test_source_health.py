@@ -24,6 +24,7 @@ from custom_components.miot_vacuum_rooms.const import (
     CONF_ROOMS,
     CONF_SOURCES,
     DOMAIN,
+    PAUSE_DEBOUNCE_SECONDS,
 )
 from custom_components.miot_vacuum_rooms.discovery import (
     NoDeviceError,
@@ -615,6 +616,10 @@ async def test_runtime_rename_source(hass: HomeAssistant, build_device) -> None:
     assert _issue(hass, "disabled_sources", entry) is None
     # Zustandswechsel auf der umbenannten Entität kommen beim Vacuum an
     hass.states.async_set("sensor.renamed_task", "Area Pause")
+    await hass.async_block_till_done()
+    async_fire_time_changed(
+        hass, dt_util.utcnow() + timedelta(seconds=PAUSE_DEBOUNCE_SECONDS + 1)
+    )
     await hass.async_block_till_done()
     assert hass.states.get(_own_vacuum(hass, entry)).state == "paused"
 

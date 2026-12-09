@@ -49,6 +49,9 @@ ROLES: dict[str, tuple[str, int]] = {
 # pausierten Auftrag in der Station ("Area Pause" -> "Idle").
 OPTIONAL_ROLES: dict[str, tuple[str, str, int]] = {
     "act_stop_clean": ("button", "a", 3),
+    # robot-status (p_17_49): unterscheidet Mopp-Waschen mitten im Auftrag
+    # von einem echt pausierten Auftrag in der Station.
+    "prop_robot_status": ("sensor", "p", 49),
 }
 
 # clean-type für start-clean
@@ -115,6 +118,18 @@ MODE_CUSTOM = "custom"
 # steht dann auf "... Pause". Nur "Idle" (oder "None") heißt: kein Auftrag offen.
 TASK_IDLE = ("Idle", "None")
 TASK_PAUSE_SUFFIX = " Pause"
+
+# robot-status (p_17_49), am Gerät beobachtet: ChargeAsleep, Charging, WashMop,
+# BackWashMop, Relocate, None. Beim Mopp-Waschen mitten im Auftrag setzt der
+# Roboter den Auftragsstatus selbst auf "... Pause" (Area Pause), der Auftrag
+# läuft aber weiter. Diese Zustände zählen deshalb als "reinigt".
+ROBOT_STATUS_WASHING = ("WashMop", "BackWashMop")
+
+# Zwischen BackWashMop und WashMop liegt ein "Charging" von 30 bis 80 ms, in
+# dem der Roboter schon "docked" meldet, der Auftrag aber noch auf "Pause"
+# steht. "pausiert" in der Station wird deshalb erst nach dieser Zeit
+# stabilen Zustands veröffentlicht.
+PAUSE_DEBOUNCE_SECONDS = 2
 
 # Start-Verifikation: Die Cloud bestätigt Befehle, die der Roboter nicht
 # ausführt (z. B. bei Stationswäsche oder Akku-Zyklus). Nach dem Senden wird
