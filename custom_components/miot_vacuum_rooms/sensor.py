@@ -7,7 +7,13 @@ from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.const import EntityCategory
-from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Event,
+    HassJob,
+    HomeAssistant,
+    callback,
+)
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import (
     async_call_later,
@@ -329,7 +335,8 @@ class LastRunSensor(RestoreEntity, SensorEntity):
             self._cancel_timer = async_call_later(
                 self.hass,
                 min(max(LAST_RUN_WINDOW_SECONDS - passed, 0), LAST_RUN_WINDOW_SECONDS),
-                self._expired,
+                # Beim Beenden nicht abwarten: Der wartende Lauf ist gespeichert
+                HassJob(self._expired, cancel_on_shutdown=True),
             )
 
     @callback

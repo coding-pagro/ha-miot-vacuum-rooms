@@ -223,6 +223,7 @@ async def test_message_in_the_millisecond_of_loading(
     hass: HomeAssistant, freezer
 ) -> None:
     """Der Zustand hat nur Millisekunden, die Uhr Mikrosekunden."""
+    hass.states.async_set(MESSAGE_SOURCE, OLD[0], {"push-code": OLD[1]})
     freezer.move_to(T0 + timedelta(microseconds=456))
     feed = SourceFeed(hass, {"event_message": MESSAGE_SOURCE})
     changes: list[SourceChange] = []
