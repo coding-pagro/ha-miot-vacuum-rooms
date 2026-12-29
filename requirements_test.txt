@@ -4,3 +4,7 @@
 # (see .github/workflows/tests.yml). Requires Python 3.14.
 pytest-homeassistant-custom-component==0.13.375
 pytest-cov
+# The plugin above patches habluetooth.util.recover_adapter, which 10.0.0
+# removed. Home Assistant 2026.10.4 itself pins 7.1.2. Drop this limit once a
+# plugin release works with habluetooth 10.
+habluetooth<10
