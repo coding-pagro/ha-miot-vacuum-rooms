@@ -20,7 +20,6 @@ from homeassistant.helpers.event import (
     async_track_state_change_event,
 )
 from homeassistant.helpers.restore_state import RestoredExtraData, RestoreEntity
-from homeassistant.util import dt as dt_util
 
 from .const import (
     CURRENT_ROOMS_IDLE,
@@ -38,7 +37,7 @@ from .const import (
     TASK_IDLE,
 )
 from .controller import MiotVacuumConfigEntry, VacuumController
-from .run_tracker import RunOutcome, RunTracker, parse_time
+from .run_tracker import RunOutcome, RunTracker
 from .source_feed import SourceChange
 from .util import describe_current_rooms
 
@@ -239,24 +238,23 @@ class LastRunSensor(RestoreEntity, SensorEntity):
         stored = await self.async_get_last_extra_data()
         self._restore(stored.as_dict() if stored else {})
         self.async_on_remove(self._stop_timer)
-        # Erst alles seit dem Laden nachholen, dann entscheiden, ob die Wartezeit
-        # um ist: Die Meldung kann inzwischen rechtzeitig gekommen sein. Den
-        # Zustand schreibt Home Assistant danach, ohne Zwischenstände.
+        # Holt alles seit dem Laden nach. Den Zustand schreibt Home Assistant
+        # erst danach, ohne Zwischenstände.
         self.async_on_remove(self._controller.feed.async_subscribe(self._changed))
-        self._finished(self._tracker.overdue(dt_util.utcnow()))
         self._update()
         self._ready = True
 
     @property
     def extra_restore_state_data(self) -> RestoredExtraData:
-        """Letztes Ergebnis, wartender und offener Lauf."""
-        waiting, open_run = self._tracker.ended, self._tracker.open_run
-        unclear_until = self._tracker.unclear_until
+        """Letzter und offener Lauf.
+
+        Wartet der letzte noch auf seine Meldung, bleibt er ohne Ergebnis: Sie
+        kann kommen, während die Integration nicht läuft.
+        """
+        last, open_run = self._tracker.ended or self._last, self._tracker.open_run
         return RestoredExtraData(
             {
-                "last_run": self._last.as_dict() if self._last else None,
-                "waiting": waiting.as_dict() if waiting else None,
-                "unclear_until": unclear_until.isoformat() if unclear_until else None,
+                "last_run": last.as_dict() if last else None,
                 "open_run": (
                     {"values": open_run[0], "full": open_run[1]} if open_run else None
                 ),
@@ -272,13 +270,7 @@ class LastRunSensor(RestoreEntity, SensorEntity):
                 values if isinstance(values, str) else None,
                 stored.get("full") is True,
             )
-        waiting = RunOutcome.from_dict(data.get("waiting"), LAST_RUN_OPTIONS)
-        self._tracker.resume(
-            self._controller.feed.started,
-            open_run,
-            waiting,
-            parse_time(data.get("unclear_until")),
-        )
+        self._tracker.resume(self._controller.feed.started, open_run)
 
     @callback
     def _changed(self, change: SourceChange) -> None:
@@ -289,6 +281,7 @@ class LastRunSensor(RestoreEntity, SensorEntity):
         elif change.role == "prop_task":
             outcomes = tracker.task(change.state, change.when)
         else:
+            # "unknown" heißt: noch nie eine Meldung. Die Quelle ist trotzdem da.
             available = change.state not in (None, "unavailable")
             outcomes = tracker.messages(available, change.when)
             if change.code is not None:
@@ -328,13 +321,12 @@ class LastRunSensor(RestoreEntity, SensorEntity):
         if waiting is self._timed:
             return
         self._stop_timer()
-        if waiting is not None and waiting.ended is not None:
+        if waiting is not None:
             self._timed = waiting
-            # Nach einem Neuladen ist ein Teil der Wartezeit schon um
-            passed = (dt_util.utcnow() - waiting.ended).total_seconds()
             self._cancel_timer = async_call_later(
                 self.hass,
-                min(max(LAST_RUN_WINDOW_SECONDS - passed, 0), LAST_RUN_WINDOW_SECONDS),
+                # Reserve, damit eine Meldung am Rand des Fensters vor der Uhr zählt
+                LAST_RUN_WINDOW_SECONDS + 1,
                 # Beim Beenden nicht abwarten: Der wartende Lauf ist gespeichert
                 HassJob(self._expired, cancel_on_shutdown=True),
             )

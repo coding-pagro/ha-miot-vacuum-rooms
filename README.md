@@ -304,13 +304,13 @@ The sensor **"Result of the last run"** tells how the last run ended. In the Xia
 | `completed` | The robot reported "cleaning completed" (`1008`) |
 | `area_not_found` | The robot reported that it did not find the area (`1014`) and ended the run |
 | `no_message` | The run ended without either message, for example because someone stopped it |
-| `unknown` | The end or the message was not observed (Home Assistant restarted, or Xiaomi Home was unavailable), the message could belong to another run, or there was no run yet |
+| `unknown` | The end or the message was not observed (Home Assistant restarted, this integration was reloaded, or Xiaomi Home was unavailable), the message could belong to another run, or there was no run yet |
 
 Attributes: `rooms`, `room_ids`, `whole_floor`, `duration_seconds` (including pauses and mop washing) and `ended` (end time, UTC). `ended` changes with every observed run, so automations can also react to two equal results in a row.
 
-- A run ends when the job status (`p_17_9`) returns to `Idle`. Pauses and mop washing do not end it. A message counts for a run if it arrives at most 5 s before or after its end; `no_message` therefore appears 5 s after the end. Later messages do not change the result.
-- If two runs follow each other within these 5 s, a message can belong to either of them, so it counts for neither. The same applies to messages during and up to 5 s after an outage. A run without a message of its own is then `unknown`, not `no_message`.
-- If the start was not observed, there is no duration. If the end was not observed, there is neither a duration nor an end time. After an outage or a restart during a run, the sensor cannot tell whether it is still the same run: the duration is then missing, and the rooms are the ones reported after the outage. A run that started and ended while Home Assistant was not running does not show up at all.
+- A run ends when the job status (`p_17_9`) returns to `Idle`. Pauses and mop washing do not end it. A message counts for a run if it arrives at most 5 s before or after its end; `no_message` therefore appears a few seconds after the end. Later messages do not change the result.
+- For 5 s after the end of a run, a message can still belong to that run, so it does not count for the next one. The same applies to messages during an outage and up to 5 s after an outage, a reload or a restart, because a run may have ended in the meantime. A run without a message of its own is then `unknown`, not `no_message`.
+- If the start was not observed, there is no duration. If the end was not observed, there is neither a duration nor an end time. After an outage or a restart during a run, the sensor cannot tell whether it is still the same run: the duration is then missing, and the rooms are the ones reported since the outage began. If no run is active afterwards, the result is `unknown` with the rooms known before. A run that started and ended while Home Assistant was not running does not show up at all.
 - The sensor keeps its value after a restart and while Xiaomi Home is unavailable.
 
 ## Select entities

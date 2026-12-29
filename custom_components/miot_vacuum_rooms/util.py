@@ -30,14 +30,17 @@ def redact_entity_id(entity_id: str) -> str:
 def parse_code(value: object) -> int | None:
     """Liest einen Fehler- oder Meldungscode, z. B. '4003' oder 2003.
 
-    Gibt None zurück, wenn der Wert fehlt oder keine Zahl ist.
+    Gibt None zurück, wenn der Wert fehlt oder keine ganze Zahl ist.
     """
-    if value is None or isinstance(value, bool):
+    if isinstance(value, bool):
         return None
+    if isinstance(value, int):
+        return value
     try:
-        return int(float(value))
-    except (TypeError, ValueError, OverflowError):
+        number = float(value)
+    except (TypeError, ValueError):
         return None
+    return int(number) if number.is_integer() else None
 
 
 def build_start_message(clean_type: int, room_ids: list[int] | None = None) -> str:

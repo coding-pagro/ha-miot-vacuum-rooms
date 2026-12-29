@@ -31,6 +31,7 @@ from .const import ATTR_PUSH_CODE
 from .util import parse_code
 
 MESSAGE_ROLE = "event_message"
+_MILLISECOND = timedelta(milliseconds=1)
 
 
 @dataclass(frozen=True)
@@ -73,11 +74,11 @@ class SourceFeed:
         for role, entity_id in sources.items():
             state = hass.states.get(entity_id)
             if role == MESSAGE_ROLE:
-                self._new_code(state)  # steht schon da, ist also nicht neu
+                self._new_code(state, now)  # steht schon da, ist also nicht neu
                 if _timestamp(state) is None:
                     # Welche Meldung zuletzt da war, ist unbekannt. Sie kann aus
                     # der Millisekunde des Ladens sein, also erst ab der nächsten.
-                    self._newest += timedelta(milliseconds=1)
+                    self._newest += _MILLISECOND
             self._recorded.append(
                 SourceChange(role, state.state if state else None, now)
             )
@@ -117,23 +118,26 @@ class SourceFeed:
             role,
             state.state if state else None,
             event.time_fired,
-            self._new_code(state) if role == MESSAGE_ROLE else None,
+            self._new_code(state, event.time_fired) if role == MESSAGE_ROLE else None,
         )
         if self._recorded is not None:
             self._recorded.append(change)
         for action in list(self._listeners):
             action(change)
 
-    def _new_code(self, state: State | None) -> int | None:
+    def _new_code(self, state: State | None, now: datetime) -> int | None:
         """Der Code, wenn dieser Zustand eine neue Meldung ist.
 
-        Der Zeitstempel steigt nur an. Ein zweiter Code mit demselben
-        Zeitstempel zählt: Vor Home Assistant 2026.10 können zwei Meldungen in
-        derselben Millisekunde liegen.
+        Der Zeitstempel steigt an, außer die Uhr wurde zurückgestellt: Dann liegt
+        der bisher neueste in der Zukunft, und jeder andere ist neu. Ein zweiter
+        Code mit demselben Zeitstempel zählt: Vor Home Assistant 2026.10 können
+        zwei Meldungen in derselben Millisekunde liegen.
         """
-        if (timestamp := _timestamp(state)) is None or timestamp < self._newest:
+        if (timestamp := _timestamp(state)) is None:
             return None
-        if timestamp > self._newest:
+        if timestamp < self._newest <= now + _MILLISECOND:
+            return None
+        if timestamp != self._newest:
             self._newest = timestamp
             self._seen = set()
         code = parse_code(state.attributes.get(ATTR_PUSH_CODE))

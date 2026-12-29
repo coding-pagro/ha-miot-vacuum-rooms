@@ -202,12 +202,20 @@ LOST = ("unavailable", None)
         ([("Unsinn", 1008), ("2026-13-45T00:00:00+00:00", 1008), (_at(1), 1010)], [1010]),
         # Ohne Zeitzone gilt die von Home Assistant
         ([("2020-01-01T00:00:00", 1008)], []),
-        ([("2030-01-01T00:00:00", 1008)], [1008]),
+        # Uhr danach zurückgestellt: Die nächsten Meldungen sind trotzdem neu
+        (
+            [(_at(9999), 1008), LOST, (_at(9999), 1008), (_at(1), 1010), (_at(2), 1010)],
+            [1008, 1010, 1010],
+        ),
+        ([(_at(9999), 1008), (_at(2), 1010), (_at(1), 1014)], [1008, 1010]),
     ],
 )
-async def test_which_messages_are_new(hass: HomeAssistant, states, expected) -> None:
+async def test_which_messages_are_new(
+    hass: HomeAssistant, freezer, states, expected
+) -> None:
     hass.states.async_set(MESSAGE_SOURCE, OLD[0], {"push-code": OLD[1]})
     feed = SourceFeed(hass, {"event_message": MESSAGE_SOURCE})
+    freezer.tick(60)
     changes: list[SourceChange] = []
     feed.async_subscribe(changes.append)
     for state, code in states:
@@ -247,6 +255,22 @@ async def test_old_message_from_the_millisecond_of_loading(
         hass.states.async_set(MESSAGE_SOURCE, _at(seconds), {"push-code": code})
         await hass.async_block_till_done()
     assert [change.code for change in changes] == [None, None, 1010]
+    feed.async_stop()
+
+
+async def test_clock_set_back_before_loading(hass: HomeAssistant, freezer) -> None:
+    """Die alte Meldung liegt dann in der Zukunft und darf nichts blockieren."""
+    old = (_at(3600), {"push-code": 1014})
+    hass.states.async_set(MESSAGE_SOURCE, *old)
+    feed = SourceFeed(hass, {"event_message": MESSAGE_SOURCE})
+    changes: list[SourceChange] = []
+    feed.async_subscribe(changes.append)
+    freezer.tick(1)
+    hass.states.async_set(MESSAGE_SOURCE, "unavailable")
+    hass.states.async_set(MESSAGE_SOURCE, *old)
+    push(hass, 1008)
+    await hass.async_block_till_done()
+    assert [change.code for change in changes] == [None, None, None, 1008]
     feed.async_stop()
 
 

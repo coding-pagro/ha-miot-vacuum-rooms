@@ -144,11 +144,11 @@ def test_code_between_two_runs_is_not_assigned(tracker) -> None:
     start(tracker)
     task(tracker, IDLE, "", at(60))
     start(tracker, "[12]", seconds=61)
-    assert tracker.code(1014, at(61.1)) == [
+    assert tracker.code(1014, at(61.1)) == []
+    assert task(tracker, IDLE, "", at(161)) == [
         RunOutcome(None, "[4,5]", False, 60, at(60))
     ]
-    # Der zweite läuft lange weiter, für ihn zählt die Meldung nicht mehr
-    assert task(tracker, IDLE, "", at(161)) == []
+    # Der zweite lief lange weiter, für ihn zählt die Meldung nicht mehr
     assert tracker.expire() == [RunOutcome(NONE, "[12]", False, 100, at(161))]
 
 
@@ -164,8 +164,8 @@ def test_code_between_two_ends_is_not_assigned(tracker) -> None:
     start(tracker)
     task(tracker, IDLE, "", at(60))
     start(tracker, "[12]", seconds=61)
-    assert results(tracker.code(1014, at(62.95))) == [None]
-    assert task(tracker, IDLE, "", at(63)) == []
+    assert tracker.code(1014, at(62.95)) == []
+    assert results(task(tracker, IDLE, "", at(63))) == [None]
     assert tracker.expire() == [RunOutcome(None, "[12]", False, 2, at(63))]
 
 
@@ -183,15 +183,17 @@ def test_clear_code_after_an_unclear_one(tracker, code_at, expected) -> None:
     start(tracker)
     task(tracker, IDLE, "", at(60))
     start(tracker, "[12]", seconds=61)
-    assert results(tracker.code(1008, at(61.1))) == [None]
-    done = []
+    done = tracker.code(1008, at(61.1))
     if code_at < 65.5:
         done += tracker.code(1014, at(code_at))
     done += task(tracker, IDLE, "", at(65.5))
     if code_at > 65.5:
         done += tracker.code(1014, at(code_at))
     done += tracker.expire()
-    assert done == [RunOutcome(expected, "[12]", False, 4, at(65.5))]
+    assert done == [
+        RunOutcome(None, "[4,5]", False, 60, at(60)),
+        RunOutcome(expected, "[12]", False, 4, at(65.5)),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -219,14 +221,30 @@ def test_two_runs_without_any_code(tracker) -> None:
     assert results(tracker.expire()) == [NONE]
 
 
-def test_first_run_has_its_code_before_the_second_ends(tracker) -> None:
-    """Dann ist jede weitere Meldung eindeutig."""
+@pytest.mark.parametrize("first_code", [59.95, 60.03])
+@pytest.mark.parametrize(
+    ("code_at", "expected"), [(62.03, None), (65, None), (65.1, DONE)]
+)
+def test_code_of_the_first_run_may_repeat(
+    tracker, first_code, code_at, expected
+) -> None:
+    """Er hat schon ein Ergebnis, dieselbe Meldung kann aber noch einmal kommen."""
+    start(tracker)
+    done = tracker.code(1008, at(first_code)) if first_code < 60 else []
+    done += task(tracker, IDLE, "", at(60))
+    done += tracker.code(1008, at(first_code)) if first_code > 60 else []
+    assert results(done) == [DONE]
+    start(tracker, "[12]", seconds=61)
+    assert task(tracker, IDLE, "", at(62)) == []
+    assert results([*tracker.code(1008, at(code_at)), *tracker.expire()]) == [expected]
+
+
+def test_repeated_code_does_not_change_the_result(tracker) -> None:
     start(tracker)
     task(tracker, IDLE, "", at(60))
     assert results(tracker.code(1008, at(60.03))) == [DONE]
-    start(tracker, "[12]", seconds=61)
-    assert task(tracker, IDLE, "", at(62)) == []
-    assert results(tracker.code(1014, at(62.03))) == [NOT_FOUND]
+    assert tracker.code(1014, at(61)) == []
+    assert tracker.expire() == []
 
 
 def test_unobserved_end_comes_after_the_waiting_run(tracker) -> None:
@@ -322,14 +340,47 @@ def test_code_around_a_gap_does_not_count_for_the_next_end(
     assert results(tracker.expire()) == [expected]
 
 
-def test_gap_does_not_touch_the_ended_run(tracker) -> None:
+@pytest.mark.parametrize(
+    ("code_at", "expected"), [(60.5, DONE), (61.5, None), (62.1, None), (None, NONE)]
+)
+def test_gap_right_after_the_end(tracker, code_at, expected) -> None:
+    """Darin kann ein weiterer Lauf liegen, dem die Meldung gehört."""
+    start(tracker)
+    events = [(61, "unavailable"), (62, IDLE), *([(code_at, 1008)] if code_at else [])]
+    done = task(tracker, IDLE, "", at(60))
+    for seconds, event in sorted(events):
+        if event == 1008:
+            done += tracker.code(event, at(seconds))
+        else:
+            done += tracker.task(event, at(seconds))
+    done += tracker.expire()
+    assert done == [RunOutcome(expected, "[4,5]", False, 60, at(60))]
+
+
+@pytest.mark.parametrize("idle_first", [False, True])
+@pytest.mark.parametrize(("end", "expected"), [(14, None), (16, None), (17.1, DONE)])
+def test_gap_without_open_run(tracker, idle_first, end, expected) -> None:
+    """Auch dann kann in der Lücke ein ganzer Lauf liegen."""
+    tracker.task("unavailable", at(10))
+    if idle_first:
+        tracker.task(IDLE, at(11.5))
+    start(tracker, seconds=12)
+    done = [*tracker.code(1008, at(end)), *task(tracker, IDLE, "", at(end))]
+    assert results([*done, *tracker.expire()]) == [expected]
+
+
+@pytest.mark.parametrize(("code_at", "expected"), [(66, None), (68, None), (68.1, DONE)])
+def test_waiting_run_does_not_shorten_the_time_after_a_gap(
+    tracker, code_at, expected
+) -> None:
+    """Der erste Lauf endet vor der Lücke, wird aber erst danach abgeschlossen."""
     start(tracker)
     task(tracker, IDLE, "", at(60))
-    assert task(tracker, "unavailable", None, at(61)) == []
-    assert task(tracker, IDLE, "", at(62)) == []
-    assert tracker.code(1008, at(62.1)) == [
-        RunOutcome(DONE, "[4,5]", False, 60, at(60))
-    ]
+    start(tracker, "[12]", seconds=61)
+    task(tracker, "unavailable", None, at(62))
+    task(tracker, AREA, "[12]", at(63))
+    assert results(task(tracker, IDLE, "", at(64))) == [None]
+    assert results([*tracker.code(1008, at(code_at)), *tracker.expire()]) == [expected]
 
 
 def test_run_already_open_at_the_beginning() -> None:
@@ -389,13 +440,24 @@ def test_unchanged_rooms_from_before_a_gap_are_dropped(tracker) -> None:
     assert tracker.open_run == (None, False)
 
 
-def test_rooms_reported_during_a_gap_count(tracker) -> None:
+def test_rooms_reported_during_a_gap(tracker) -> None:
+    """Sie gelten für den Lauf danach, nicht für den davor."""
     start(tracker)
     tracker.task("unavailable", at(30))
     tracker.values("[7]")
     tracker.task("unknown", at(31))
+    assert tracker.open_run == ("[4,5]", False)
     tracker.task(AREA, at(32))
     assert tracker.open_run == ("[7]", False)
+
+
+def test_rooms_of_a_run_that_ended_in_a_gap(tracker) -> None:
+    start(tracker)
+    tracker.task("unavailable", at(30))
+    tracker.values("[7]")
+    assert tracker.task(IDLE, at(32)) == [
+        RunOutcome(None, "[4,5]", False, None, None)
+    ]
 
 
 @pytest.mark.parametrize(("end", "expected"), [(34, None), (38, DONE)])
@@ -462,7 +524,7 @@ def test_rooms_from_before_a_gap_are_dropped(tracker) -> None:
 )
 def test_resume_and_run_goes_on(state, values, expected) -> None:
     tracker = new_tracker()
-    tracker.resume(at(-1), ("[4,5]", False), None)
+    tracker.resume(at(-1), ("[4,5]", False))
     assert task(tracker, state, values, at(0)) == []
     assert tracker.open_run == expected
     tracker.code(1008, at(60))
@@ -471,71 +533,14 @@ def test_resume_and_run_goes_on(state, values, expected) -> None:
     ]
 
 
-def test_resume_and_run_is_over() -> None:
+@pytest.mark.parametrize("values", ["", "[7]"])
+def test_resume_and_run_is_over(values) -> None:
     tracker = new_tracker()
-    tracker.resume(at(-1), ("[4,5]", False), None)
+    tracker.resume(at(-1), ("[4,5]", False))
     assert task(tracker, "unknown", None, at(0)) == []  # beim HA-Start
-    assert task(tracker, IDLE, "", at(1)) == [
+    assert task(tracker, IDLE, values, at(1)) == [
         RunOutcome(None, "[4,5]", False, None, None)
     ]
-
-
-def _waiting(ended: float) -> RunOutcome:
-    return RunOutcome(None, "[4,5]", False, 60, at(ended))
-
-
-def test_resume_waiting_run_and_code_arrives() -> None:
-    tracker = new_tracker()
-    tracker.resume(at(-1), None, _waiting(-2))
-    assert task(tracker, IDLE, "", at(0)) == []
-    assert tracker.code(1008, at(1)) == [
-        RunOutcome(DONE, "[4,5]", False, 60, at(-2))
-    ]
-
-
-def test_resume_waiting_run_without_code() -> None:
-    """Die Meldung könnte während des Neuladens gekommen sein."""
-    tracker = new_tracker()
-    tracker.resume(at(-1), None, _waiting(-2))
-    assert tracker.expire() == [_waiting(-2)]
-
-
-def test_resume_waiting_run_long_after_the_end() -> None:
-    tracker = new_tracker()
-    tracker.resume(at(-1), None, _waiting(-3600))
-    assert tracker.code(1008, at(0)) == [_waiting(-3600)]
-
-
-def test_resume_does_not_decide_about_the_window() -> None:
-    """Ein rechtzeitig aufgezeichneter Code zählt, auch wenn er spät verarbeitet wird."""
-    tracker = new_tracker()
-    tracker.resume(at(0), None, _waiting(-2))
-    assert tracker.ended == _waiting(-2)
-    assert results(tracker.code(1008, at(2.9))) == [DONE]
-    assert tracker.overdue(at(60)) == []
-
-
-@pytest.mark.parametrize(("now", "expected"), [(3, []), (3.1, [_waiting(-2)])])
-def test_overdue(now, expected) -> None:
-    tracker = new_tracker()
-    tracker.resume(at(0), None, _waiting(-2))
-    assert tracker.overdue(at(now)) == expected
-
-
-def test_resume_keeps_the_unclear_time(tracker) -> None:
-    _two_runs(tracker, 60, 61, 62)
-    resumed = new_tracker()
-    resumed.resume(at(62.5), None, tracker.ended, tracker.unclear_until)
-    assert resumed.code(1008, at(63)) == []
-    assert results(resumed.code(1014, at(65.1))) == [NOT_FOUND]
-
-
-@pytest.mark.parametrize("unclear_until", [at(-3600), at(3600)])
-def test_resume_with_a_useless_unclear_time(unclear_until) -> None:
-    """Zum Beispiel nach dem Stellen der Uhr."""
-    tracker = new_tracker()
-    tracker.resume(at(0), None, _waiting(-2), unclear_until)
-    assert results(tracker.code(1008, at(1))) == [DONE]
 
 
 @pytest.mark.parametrize(("end", "expected"), [(4, None), (6, NONE)])
@@ -548,10 +553,14 @@ def test_nothing_is_known_from_before_the_beginning(end, expected) -> None:
     assert results(tracker.expire()) == [expected]
 
 
-def test_resume_without_end_time_is_ignored() -> None:
+@pytest.mark.parametrize(("end", "expected"), [(5, None), (5.1, DONE)])
+def test_code_right_after_the_beginning_is_unclear(end, expected) -> None:
+    """Kurz vor dem Laden kann ein anderer Lauf geendet haben."""
     tracker = new_tracker()
-    tracker.resume(at(-1), None, RunOutcome(None, "[4]", False, None, None))
-    assert tracker.ended is None
+    tracker.resume(at(-1))
+    start(tracker)
+    done = [*tracker.code(1008, at(end)), *task(tracker, IDLE, "", at(end))]
+    assert results([*done, *tracker.expire()]) == [expected]
 
 
 # --- Räume und Dauer ---
@@ -588,6 +597,16 @@ def test_clock_set_back(tracker) -> None:
     assert task(tracker, IDLE, "", at(-10)) == [
         RunOutcome(DONE, "[4,5]", False, None, at(-10))
     ]
+
+
+def test_clock_set_back_between_two_runs(tracker) -> None:
+    """Meldungen sind danach nicht unklar, bis die Uhr wieder aufgeholt hat."""
+    start(tracker)
+    task(tracker, IDLE, "", at(60))
+    assert results(tracker.code(1008, at(60.03))) == [DONE]
+    start(tracker, "[12]", seconds=-3600)
+    tracker.code(1014, at(-3000))
+    assert results(task(tracker, IDLE, "", at(-3000))) == [NOT_FOUND]
 
 
 # --- Speichern ---

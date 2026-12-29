@@ -110,11 +110,34 @@ async def test_no_message(hass: HomeAssistant, build_device, freezer) -> None:
     await _run(hass, freezer, 600)
     await _tick(hass, freezer, 4)
     assert _result(hass)[0] == "unknown"
-    await _tick(hass, freezer, 1.1)
+    await _tick(hass, freezer, 2)
     assert _result(hass) == (
         "no_message",
         {**TWO_ROOMS, "duration_seconds": 600, "ended": _iso(600)},
     )
+
+
+async def test_message_at_the_edge_of_the_window(
+    hass: HomeAssistant, build_device, freezer
+) -> None:
+    """Die Uhr darf den Lauf nicht vorher abschließen."""
+    await _setup(hass, build_device)
+    await _run(hass, freezer, 60)
+    await _tick(hass, freezer, 5)
+    push(hass, 1008)
+    await hass.async_block_till_done()
+    assert _result(hass)[0] == "completed"
+
+
+async def test_source_without_any_message_yet(
+    hass: HomeAssistant, build_device, freezer
+) -> None:
+    """Der Zustand "unknown" ist kein Ausfall der Quelle."""
+    await _setup(hass, build_device)
+    hass.states.async_set(MESSAGE_SOURCE, "unknown")
+    await _run(hass, freezer, 60)
+    await _tick(hass, freezer, 6)
+    assert _result(hass)[0] == "no_message"
 
 
 async def test_whole_floor(hass: HomeAssistant, build_device, freezer) -> None:
@@ -199,26 +222,21 @@ async def test_stays_available_without_xiaomi_home(
 # --- Neuladen und Neustart ---
 
 
-@pytest.mark.parametrize(
-    ("code", "expected"), [(1008, "completed"), (None, "unknown")]
-)
 async def test_reload_while_waiting(
-    hass: HomeAssistant, build_device, freezer, code, expected
+    hass: HomeAssistant, build_device, freezer
 ) -> None:
-    """Ohne Meldung bleibt es offen, sie könnte beim Neuladen gekommen sein."""
+    """Die Meldung könnte beim Neuladen gekommen sein, das Ergebnis bleibt offen."""
     entry, _ = await _setup(hass, build_device)
     await _run(hass, freezer, 60)
     await _tick(hass, freezer, 1)
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
+    result = ("unknown", {**TWO_ROOMS, "duration_seconds": 60, "ended": _iso(60)})
+    assert _result(hass) == result
+    # Eine spätere kann zu einem Lauf gehören, der beim Neuladen lief
     await _tick(hass, freezer, 1)
-    if code is not None:
-        push(hass, code)
-        await hass.async_block_till_done()
-    else:
-        assert _result(hass)[1]["ended"] is None  # wartet noch
-        await _tick(hass, freezer, 3)  # Ende der ursprünglichen Wartezeit
-    result = (expected, {**TWO_ROOMS, "duration_seconds": 60, "ended": _iso(60)})
+    push(hass, 1008)
+    await hass.async_block_till_done()
     assert _result(hass) == result
     await _tick(hass, freezer, 10)
     assert _result(hass) == result
@@ -278,7 +296,7 @@ STORED = {
 
 
 async def test_restart_after_a_run(hass: HomeAssistant, build_device) -> None:
-    data = {"last_run": STORED, "waiting": None, "open_run": None}
+    data = {"last_run": STORED, "open_run": None}
     await _restart(hass, build_device, data)
     assert _result(hass) == (
         "completed",
@@ -286,11 +304,10 @@ async def test_restart_after_a_run(hass: HomeAssistant, build_device) -> None:
     )
 
 
-async def test_restart_with_a_waiting_run(
-    hass: HomeAssistant, build_device
+@pytest.mark.parametrize("values", ["", "[12]", "[5]"])
+async def test_restart_missed_the_end(
+    hass: HomeAssistant, build_device, values
 ) -> None:
-    waiting = {**STORED, "result": None, "values": "[12]", "ended": _iso(-60)}
-    data = {"last_run": STORED, "waiting": waiting, "open_run": None}
     states: list[str] = []
     hass.bus.async_listen(
         "state_changed",
@@ -300,17 +317,6 @@ async def test_restart_with_a_waiting_run(
             else None
         ),
     )
-    await _restart(hass, build_device, data)
-    state, attributes = _result(hass)
-    assert (state, attributes["room_ids"]) == ("unknown", [12])
-    assert "completed" not in states  # kein kurzer Wechsel über das alte Ergebnis
-    assert (attributes["duration_seconds"], attributes["ended"]) == (92, _iso(-60))
-
-
-@pytest.mark.parametrize("values", ["", "[12]"])
-async def test_restart_missed_the_end(
-    hass: HomeAssistant, build_device, values
-) -> None:
     open_run = {"values": "[12]", "full": False}
     await _restart(
         hass, build_device, {"last_run": STORED, "open_run": open_run}, values=values
@@ -325,6 +331,7 @@ async def test_restart_missed_the_end(
             "ended": None,
         },
     )
+    assert "completed" not in states  # kein kurzer Wechsel über das alte Ergebnis
 
 
 async def test_restart_during_a_run(
@@ -356,10 +363,8 @@ async def test_restart_during_a_run(
     "data",
     [
         {},
-        {"last_run": "kaputt", "waiting": "kaputt", "open_run": "kaputt"},
-        {"waiting": {"result": "completed", "ended": "kaputt"}},
-        {"unclear_until": "kaputt"},
-        {"unclear_until": 5},
+        {"last_run": "kaputt", "open_run": "kaputt"},
+        {"open_run": {"values": 5, "full": "x"}},
         {"last_run": {"result": "neu", "values": 5, "duration": "x", "ended": "y"}},
         {"last_run": {"result": ["completed"], "duration": True, "ended": 7}},
     ],
