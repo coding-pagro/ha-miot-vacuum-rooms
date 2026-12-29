@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.0](https://github.com/coding-pagro/ha-miot-vacuum-rooms/compare/v0.4.0...v0.5.0) (2026-12-29)
+
+
+### Features
+
+* Fehlercodes, Meldungen und Ergebnis des letzten Laufs anzeigen ([1e5cae8](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/1e5cae8e652210b10e8b959034dd8be9cf261a44)), refs [#56](https://github.com/coding-pagro/ha-miot-vacuum-rooms/issues/56)
+* Fehlercodes, Robotermeldungen und Ergebnis des letzten Laufs ([64a8849](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/64a8849d2c65204a9d39aff41221e5b9d3edc202))
+
+
+### Bug Fixes
+
+* Wartezeit des Ergebnis-Sensors beim Beenden abbrechen ([153c4e7](https://github.com/coding-pagro/ha-miot-vacuum-rooms/commit/153c4e70524b519f7bd00eb4456f6a6afa04eca2))
+
 ## [0.4.0](https://github.com/coding-pagro/ha-miot-vacuum-rooms/compare/v0.3.0...v0.4.0) (2026-12-09)
 
 
