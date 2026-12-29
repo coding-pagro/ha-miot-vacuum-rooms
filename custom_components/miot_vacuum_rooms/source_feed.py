@@ -65,10 +65,9 @@ class SourceFeed:
     def __init__(self, hass: HomeAssistant, sources: Mapping[str, str]) -> None:
         now = self.started = dt_util.utcnow()
         self._roles = {entity_id: role for role, entity_id in sources.items()}
-        # Zeitstempel der neuesten Meldung und die Codes dazu. Die Zustände
-        # haben nur Millisekunden.
+        # Zeitstempel der neuesten Meldung. Die Zustände haben nur Millisekunden.
         self._newest = now.replace(microsecond=now.microsecond // 1000 * 1000)
-        self._seen: set[int] = set()
+        self._seen: set[tuple[datetime, int]] = set()  # ab _newest
         self._listeners: list[Callable[[SourceChange], None]] = []
         self._recorded: list[SourceChange] | None = []
         for role, entity_id in sources.items():
@@ -137,11 +136,10 @@ class SourceFeed:
             return None
         if timestamp < self._newest <= now + _MILLISECOND:
             return None
-        if timestamp != self._newest:
-            self._newest = timestamp
-            self._seen = set()
+        self._newest = timestamp
+        self._seen = {entry for entry in self._seen if entry[0] >= timestamp}
         code = parse_code(state.attributes.get(ATTR_PUSH_CODE))
-        if code is None or code in self._seen:
+        if code is None or (timestamp, code) in self._seen:
             return None
-        self._seen.add(code)
+        self._seen.add((timestamp, code))
         return code

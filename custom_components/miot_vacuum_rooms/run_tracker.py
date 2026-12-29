@@ -103,6 +103,7 @@ class RunTracker:
         self._results = results
         self._no_message = no_message
         self._window = window
+        self._now: datetime | None = None  # Zeit des letzten Aufrufs
         self._task: str | None = None
         self._gap = True  # Auftragsstatus unbekannt, auch vor dem ersten Wert
         self._values: str | None = None
@@ -125,6 +126,12 @@ class RunTracker:
     def ended(self) -> RunOutcome | None:
         """Der beendete Lauf, der noch auf seine Meldung wartet (result None)."""
         return self._ended
+
+    def ended_at(self, now: datetime) -> RunOutcome | None:
+        """Wie ended, aber mit Ergebnis, wenn das Fenster now schon vorbei ist."""
+        if self._ended is None or now - self._ended.ended <= self._window:
+            return self._ended
+        return replace(self._ended, result=self._result_without_code())
 
     def resume(
         self, now: datetime, open_run: tuple[str | None, bool] | None = None
@@ -149,7 +156,7 @@ class RunTracker:
 
     def messages(self, available: bool, now: datetime) -> list[RunOutcome]:
         """Verfügbarkeit der Meldungsquelle. Liefert abgelaufene Läufe."""
-        done = self._overdue(now)
+        done = self._advance(now)
         if not self._messages_available or not available:
             self._messages_gap = now
         self._messages_available = available
@@ -157,7 +164,7 @@ class RunTracker:
 
     def task(self, state: str | None, now: datetime) -> list[RunOutcome]:
         """Neuer Auftragsstatus. Liefert die dadurch abgeschlossenen Läufe."""
-        done = self._overdue(now)
+        done = self._advance(now)
         previous, self._task = self._task, state
         if state in _UNAVAILABLE:
             if not self._gap:
@@ -180,7 +187,7 @@ class RunTracker:
 
     def code(self, code: int, now: datetime) -> list[RunOutcome]:
         """Neue Meldung. Liefert die dadurch abgeschlossenen Läufe."""
-        done = self._overdue(now)
+        done = self._advance(now)
         if (result := self._results.get(code)) is None:
             return done
         if self._is_unclear(now):
@@ -195,18 +202,32 @@ class RunTracker:
         """Die Wartezeit ist um: Zum beendeten Lauf kam keine eindeutige Meldung."""
         if self._ended is None:
             return []
+        return [self._finish(self._result_without_code())]
+
+    def _result_without_code(self) -> str | None:
+        """Ergebnis des wartenden Laufs, wenn ihm keine Meldung sicher gehört."""
         begin = self._ended.ended - self._window
         missed = not self._messages_available or any(
             when is not None and when >= begin
             for when in (self._messages_gap, self._unclear_code)
         )
-        return [self._finish(None if missed else self._no_message)]
+        return None if missed else self._no_message
 
-    def _overdue(self, now: datetime) -> list[RunOutcome]:
+    def _advance(self, now: datetime) -> list[RunOutcome]:
         """Schließt den wartenden Lauf ab, wenn sein Fenster schon vorbei ist.
 
-        Die Uhr läuft später ab als das nächste Ereignis eintreffen kann.
+        Der Aufruf von expire kann später kommen als das nächste Ereignis.
         """
+        last, self._now = self._now, now
+        if last is not None and last - now > self._window:
+            # Uhr zurückgestellt: Zeiten von vorher sind nicht mehr vergleichbar,
+            # es gilt dasselbe wie nach dem Laden
+            done = [] if self._ended is None else [self._finish(None)]
+            if self._run is not None:
+                self._run.started = self._run.code = None
+            self._unclear_from = self._messages_gap = now
+            self._unclear_code = None
+            return done
         if self._ended is None or now - self._ended.ended <= self._window:
             return []
         return self.expire()
@@ -226,7 +247,7 @@ class RunTracker:
             duration = round((now - run.started).total_seconds())
         self._ended = RunOutcome(None, run.values, whole_floor, duration, now)
         self._ended_unclear_from, self._unclear_from = self._unclear_from, now
-        if run.code is not None and abs(now - run.code[1]) <= self._window:
+        if run.code is not None and now - run.code[1] <= self._window:
             done.append(self._finish(run.code[0]))
         return done
 
@@ -235,8 +256,7 @@ class RunTracker:
         if self._gap or (self._run is None and self._ended is None):
             return True
         since = self._ended_unclear_from if self._run is None else self._unclear_from
-        # Untergrenze: Nach dem Zurückstellen der Uhr nicht ewig unklar bleiben
-        return since is not None and timedelta(0) <= now - since <= self._window
+        return since is not None and now - since <= self._window
 
     def _finish(self, result: str | None) -> RunOutcome:
         ended, self._ended = self._ended, None

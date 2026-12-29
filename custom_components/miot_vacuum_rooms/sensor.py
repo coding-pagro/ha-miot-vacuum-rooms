@@ -20,6 +20,7 @@ from homeassistant.helpers.event import (
     async_track_state_change_event,
 )
 from homeassistant.helpers.restore_state import RestoredExtraData, RestoreEntity
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CURRENT_ROOMS_IDLE,
@@ -251,7 +252,8 @@ class LastRunSensor(RestoreEntity, SensorEntity):
         Wartet der letzte noch auf seine Meldung, bleibt er ohne Ergebnis: Sie
         kann kommen, während die Integration nicht läuft.
         """
-        last, open_run = self._tracker.ended or self._last, self._tracker.open_run
+        last = self._tracker.ended_at(dt_util.utcnow()) or self._last
+        open_run = self._tracker.open_run
         return RestoredExtraData(
             {
                 "last_run": last.as_dict() if last else None,

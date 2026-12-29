@@ -242,6 +242,22 @@ async def test_reload_while_waiting(
     assert _result(hass) == result
 
 
+async def test_reload_after_the_window(
+    hass: HomeAssistant, build_device, freezer
+) -> None:
+    """Das Ergebnis steht fest, auch wenn die Uhr noch nicht abgelaufen ist."""
+    entry, _ = await _setup(hass, build_device)
+    await _run(hass, freezer, 60)
+    freezer.tick(5.1)
+    assert _result(hass)[1]["ended"] is None
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _result(hass) == (
+        "no_message",
+        {**TWO_ROOMS, "duration_seconds": 60, "ended": _iso(60)},
+    )
+
+
 async def test_reload_during_a_run(
     hass: HomeAssistant, build_device, freezer
 ) -> None:

@@ -208,6 +208,9 @@ LOST = ("unavailable", None)
             [1008, 1010, 1010],
         ),
         ([(_at(9999), 1008), (_at(2), 1010), (_at(1), 1014)], [1008, 1010]),
+        ([(_at(9999), 1008), (_at(1), 1014), (_at(9999), 1008)], [1008, 1014]),
+        # Ab Home Assistant 2026.10 kann der Zeitstempel der Uhr etwas voraus sein
+        ([(_at(60.003), 1008), (_at(60.004), 1008), LOST, (_at(60.004), 1008)], [1008] * 2),
     ],
 )
 async def test_which_messages_are_new(

@@ -269,6 +269,23 @@ def test_code_after_the_window(tracker, delay, first) -> None:
     assert results(tracker.code(1008, at(60 + delay))) == [first]
 
 
+@pytest.mark.parametrize(
+    ("code_at", "now", "expected"),
+    [(None, 65, None), (None, 65.1, NONE), (61.5, 65.1, None)],
+)
+def test_ended_at(tracker, code_at, now, expected) -> None:
+    """Der Stand zum Speichern, ohne den Lauf abzuschließen."""
+    assert tracker.ended_at(at(0)) is None
+    start(tracker)
+    task(tracker, IDLE, "", at(60))
+    if code_at is not None:
+        start(tracker, "[12]", seconds=61)
+        tracker.code(1008, at(code_at))
+    outcome = RunOutcome(expected, "[4,5]", False, 60, at(60))
+    assert tracker.ended_at(at(now)) == outcome
+    assert tracker.ended is not None
+
+
 def test_next_run_starts_before_the_late_timer(tracker) -> None:
     start(tracker)
     task(tracker, IDLE, "", at(60))
@@ -591,22 +608,56 @@ def test_values_without_run_are_ignored(tracker) -> None:
     assert tracker.open_run == (None, False)
 
 
-def test_clock_set_back(tracker) -> None:
+@pytest.mark.parametrize(
+    ("codes", "end", "expected"),
+    [
+        ([-3000], -3000, DONE),
+        ([], -3000, NONE),
+        ([], 100, NONE),  # Uhr hat den Beginn wieder überholt
+        ([59.9], -3600, None),  # von vor dem Zurückstellen
+        ([-3598], -3597, None),  # kurz danach
+    ],
+)
+def test_clock_set_back_during_a_run(tracker, codes, end, expected) -> None:
+    """Danach gilt dasselbe wie nach dem Laden: Ergebnis ja, Dauer nein."""
     start(tracker)
-    tracker.code(1008, at(-10))
-    assert task(tracker, IDLE, "", at(-10)) == [
-        RunOutcome(DONE, "[4,5]", False, None, at(-10))
+    for seconds in codes:
+        if seconds > 0:
+            tracker.code(1008, at(seconds))
+    task(tracker, PAUSE, "[4,5]", at(60))
+    task(tracker, RESUME, "[4,5]", at(-3600))
+    for seconds in codes:
+        if seconds < 0:
+            tracker.code(1008, at(seconds))
+    done = [*task(tracker, IDLE, "", at(end)), *tracker.expire()]
+    assert done == [RunOutcome(expected, "[4,5]", False, None, at(end))]
+
+
+def test_clock_set_back_while_waiting(tracker) -> None:
+    start(tracker)
+    task(tracker, IDLE, "", at(60))
+    assert tracker.code(1008, at(-3600)) == [
+        RunOutcome(None, "[4,5]", False, 60, at(60))
     ]
 
 
-def test_clock_set_back_between_two_runs(tracker) -> None:
-    """Meldungen sind danach nicht unklar, bis die Uhr wieder aufgeholt hat."""
+def test_clock_set_back_does_not_affect_later_runs(tracker) -> None:
+    """Ausfälle und Meldungen von vorher liegen sonst lange in der Zukunft."""
+    tracker.messages(False, at(0))
+    tracker.messages(True, at(1))
+    tracker.code(1008, at(2))
+    start(tracker, seconds=-3600)
+    assert task(tracker, IDLE, "", at(-3000)) == []
+    assert results(tracker.expire()) == [NONE]
+
+
+def test_clock_set_back_a_little(tracker) -> None:
+    """Weniger als das Fenster ändert nichts, nur die Dauer darf nicht negativ sein."""
     start(tracker)
-    task(tracker, IDLE, "", at(60))
-    assert results(tracker.code(1008, at(60.03))) == [DONE]
-    start(tracker, "[12]", seconds=-3600)
-    tracker.code(1014, at(-3000))
-    assert results(task(tracker, IDLE, "", at(-3000))) == [NOT_FOUND]
+    tracker.code(1008, at(0.1))
+    assert task(tracker, IDLE, "", at(-1)) == [
+        RunOutcome(DONE, "[4,5]", False, None, at(-1))
+    ]
 
 
 # --- Speichern ---
