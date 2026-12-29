@@ -17,7 +17,7 @@ from custom_components.miot_vacuum_rooms.const import (
 )
 from custom_components.miot_vacuum_rooms.discovery import discover_sources
 
-from .conftest import VACUUM, sensor_id
+from .conftest import MESSAGE_SOURCE, VACUUM, sensor_id
 from .test_integration import ROOMS, _setup
 
 
@@ -96,7 +96,7 @@ async def test_robot_error_ignores_water_tank(
     entry, _ = await _setup(hass, build_device)
     hass.states.async_set(sensor_id("water_tank"), "Uninstalled")
     hass.states.async_set(sensor_id("station_error"), "4502")
-    hass.states.async_set(sensor_id("error"), "4003")
+    hass.states.async_set(sensor_id("error"), "4999")
     sensor, _ = await _states(hass, entry)
     assert sensor.state == "robot_unknown"
 
@@ -164,13 +164,40 @@ async def test_unknown_code(
     hass: HomeAssistant, build_device, role: str, expected: str
 ) -> None:
     entry, _ = await _setup(hass, build_device)
-    hass.states.async_set(sensor_id(role), "4003")
+    hass.states.async_set(sensor_id(role), "4999")
     sensor, vacuum = await _states(hass, entry)
     assert sensor.state == expected
     key = "robot_error_code" if role == "error" else "station_error_code"
-    assert sensor.attributes[key] == 4003
+    assert sensor.attributes[key] == 4999
     assert vacuum.state == VacuumActivity.ERROR
     assert vacuum.attributes["problem"] == expected
+
+
+@pytest.mark.parametrize(
+    ("role", "prefix", "code"),
+    [
+        # Aus der Tabelle im Issue abgeschrieben, bewusst nicht aus const.py
+        *(
+            ("error", "robot", code)
+            for code in (
+                *(4001, 4003, 4004, 4005, 4006, 4007, 4008, 4009, 4011),
+                *(4012, 4013, 4014, 4016, 4017, 4018, 4020, 4021),
+            )
+        ),
+        *(
+            ("station_error", "station", code)
+            for code in (4501, 4502, 4503, 4506, 4507, 4901, 4902, 4903)
+        ),
+    ],
+)
+async def test_known_code(
+    hass: HomeAssistant, build_device, role: str, prefix: str, code: int
+) -> None:
+    entry, _ = await _setup(hass, build_device)
+    hass.states.async_set(sensor_id(role), str(code))
+    sensor, vacuum = await _states(hass, entry)
+    assert sensor.state == f"{prefix}_{code}"
+    assert vacuum.attributes["problem"] == f"{prefix}_{code}"
 
 
 async def test_sources_unavailable(hass: HomeAssistant, build_device) -> None:
@@ -181,10 +208,10 @@ async def test_sources_unavailable(hass: HomeAssistant, build_device) -> None:
     assert vacuum.state == VacuumActivity.DOCKED
 
 
-async def test_existing_entry_gets_error_roles(
+async def test_existing_entry_gets_new_roles(
     hass: HomeAssistant, build_device
 ) -> None:
-    """Einträge von vor den Fehler-Rollen bekommen sie beim Start ergänzt."""
+    """Einträge von vor den Fehler- und Meldungsrollen bekommen sie beim Start."""
     build_device()
     sources = discover_sources(hass, VACUUM)
     new_roles = (
@@ -192,7 +219,10 @@ async def test_existing_entry_gets_error_roles(
         "prop_station_error",
         "prop_clean_water",
         "prop_drain_water",
+        "event_message",
+        "prop_message",
     )
+    assert set(new_roles) <= set(sources)
     old = {r: i for r, i in sources.items() if r not in new_roles}
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -211,6 +241,10 @@ async def test_existing_entry_gets_error_roles(
     hass.states.async_set(sensor_id("station_error"), "4502")
     sensor, _ = await _states(hass, entry)
     assert sensor.state == "station_4502"
+    assert entry.runtime_data.entity_id("event_message") == MESSAGE_SOURCE
+    assert _entity(hass, entry, "event", "message")
+    assert _entity(hass, entry, SENSOR_DOMAIN, "maintenance")
+    assert _entity(hass, entry, SENSOR_DOMAIN, "last_run")
 
 
 async def test_robot_code_unavailable(hass: HomeAssistant, build_device) -> None:
@@ -223,7 +257,7 @@ async def test_robot_code_unavailable(hass: HomeAssistant, build_device) -> None
 
 async def test_both_codes_robot_wins(hass: HomeAssistant, build_device) -> None:
     entry, _ = await _setup(hass, build_device)
-    hass.states.async_set(sensor_id("error"), "4003")
+    hass.states.async_set(sensor_id("error"), "4999")
     hass.states.async_set(sensor_id("station_error"), "4502")
     sensor, _ = await _states(hass, entry)
     assert sensor.state == "robot_unknown"
@@ -251,11 +285,11 @@ async def test_active_error_reported_when_other_source_unavailable(
     hass: HomeAssistant, build_device
 ) -> None:
     entry, _ = await _setup(hass, build_device)
-    hass.states.async_set(sensor_id("error"), "4003")
+    hass.states.async_set(sensor_id("error"), "4999")
     hass.states.async_set(sensor_id("station_error"), "unavailable")
     sensor, vacuum = await _states(hass, entry)
     assert sensor.state == "robot_unknown"
-    assert sensor.attributes["robot_error_code"] == 4003
+    assert sensor.attributes["robot_error_code"] == 4999
     assert sensor.attributes["station_error_code"] is None
     assert vacuum.state == VacuumActivity.ERROR
 

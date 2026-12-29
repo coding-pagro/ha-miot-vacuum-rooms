@@ -8,6 +8,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 PREFIX = "xtl_de_1234567890_xm2216"
 VACUUM = f"vacuum.{PREFIX}"
@@ -36,7 +37,13 @@ SENSOR = {
     "water_tank": "clean_water_cistern_p_17_51",
     "drain_tank": "drain_cistern_p_17_52",
     "dust_bag": "dust_bag_p_17_53",
+    "message": "message_p_17_36",
 }
+EVENT = {
+    "message": "message_notification_e_17_3",
+    "map": "map_data_report_e_17_1",  # gehört zu keiner Rolle
+}
+MESSAGE_SOURCE = f"event.{PREFIX}_{EVENT['message']}"
 
 
 def notify_id(key: str) -> str:
@@ -49,6 +56,15 @@ def sensor_id(key: str) -> str:
 
 def button_id(key: str) -> str:
     return f"button.{PREFIX}_{BUTTON[key]}"
+
+
+def push(hass: HomeAssistant, code: object) -> None:
+    """Neue Meldung des Roboters, wie Xiaomi Home sie veröffentlicht."""
+    hass.states.async_set(
+        MESSAGE_SOURCE,
+        dt_util.utcnow().isoformat(timespec="milliseconds"),
+        {"event_type": "message_notification", "push-code": code},
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -95,6 +111,8 @@ def build_device(hass: HomeAssistant):
             add("sensor", f"{PREFIX}_{name}")
         for name in BUTTON.values():
             add("button", f"{PREFIX}_{name}")
+        for name in EVENT.values():
+            add("event", f"{PREFIX}_{name}")
 
         hass.states.async_set(VACUUM, "docked", {"friendly_name": "Robbi"})
         hass.states.async_set(sensor_id("mode"), "OnlySweep")
@@ -109,6 +127,13 @@ def build_device(hass: HomeAssistant):
         hass.states.async_set(sensor_id("water_tank"), "Normal")
         hass.states.async_set(sensor_id("drain_tank"), "Nor")
         hass.states.async_set(sensor_id("dust_bag"), "Nor")
+        hass.states.async_set(sensor_id("message"), "0")
+        # Die letzte Meldung von früher steht nach jedem Start wieder da
+        hass.states.async_set(
+            MESSAGE_SOURCE,
+            "2025-12-24T10:00:00.000+00:00",
+            {"event_type": "message_notification", "push-code": 1014},
+        )
         if not any(part in BUTTON["stop_clean"] for part in skip):
             # Tasten von Xiaomi Home haben bis zum ersten Drücken "unknown"
             hass.states.async_set(button_id("stop_clean"), "unknown")

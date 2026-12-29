@@ -184,7 +184,7 @@ def async_track_sources(hass: HomeAssistant, entry: ConfigEntry) -> CALLBACK_TYP
     """Prüft Quellen und Meldungen erneut, wenn sich die Entity-Registry ändert.
 
     Relevant ist eine Entität, die eine aktuelle Quelle ist (bei "remove" über
-    ihre zuletzt bekannte Entitäts-ID), eine Endung _a_17_*/_p_17_* hat oder
+    ihre zuletzt bekannte Entitäts-ID), eine Endung _a_17_*/_e_17_*/_p_17_* hat oder
     (bei "create"/"update") am bekannten Xiaomi-Gerät hängt. Ein "update"
     zählt nur, wenn disabled_by, entity_id oder device_id geändert wurde.
     Ändert die Heilung den Eintrag, lädt ihn der Update-Listener neu. Ändert

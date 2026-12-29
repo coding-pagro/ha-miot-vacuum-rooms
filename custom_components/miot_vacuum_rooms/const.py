@@ -56,7 +56,13 @@ OPTIONAL_ROLES: dict[str, tuple[str, str, int]] = {
     # Schmutzwassertank (drain-cistern). Nur für Details zum Stationsfehler.
     "prop_clean_water": ("sensor", "p", 51),
     "prop_drain_water": ("sensor", "p", 52),
+    # Meldungen: die Ereignis-Entität (e_17_3) trägt jeden Push-Code im Attribut
+    # "push-code", der Sensor message (p_17_36) nur den anstehenden Hinweis.
+    "event_message": ("event", "e", 3),
+    "prop_message": ("sensor", "p", 36),
 }
+
+ATTR_PUSH_CODE = "push-code"
 
 # clean-type für start-clean
 CLEAN_TYPE_FULL = 1  # nur abgeleitet, am Gerät NICHT gesendet
@@ -142,16 +148,24 @@ PAUSE_DEBOUNCE_SECONDS = 2
 START_CONFIRM_SECONDS = 25
 START_ATTEMPTS = 3
 
-# Bekannte Fehlercodes -> Übersetzungsschlüssel des Problems. Neue Codes
-# werden nur hier ergänzt (plus Übersetzungen, siehe README). Nur Codes
-# eintragen, deren Bedeutung am Gerät bestätigt ist.
+# Bekannte Fehlercodes -> Übersetzungsschlüssel des Problems. Die Bedeutungen
+# stammen aus dem Mi-Home-Plugin, am Gerät bestätigt ist nur 4502. Der
+# Schlüssel trägt deshalb die Codenummer: Ist eine Bedeutung falsch, ändert
+# sich nur der Text, nicht der Zustandswert. Die README nennt je Code die Herkunft.
 PROBLEM_NONE = "none"
 PROBLEM_ROBOT_UNKNOWN = "robot_unknown"
 PROBLEM_STATION_UNKNOWN = "station_unknown"
-ROBOT_ERROR_CODES: dict[int, str] = {}
-STATION_CODE_WATER = 4502
+ROBOT_ERROR_CODES: dict[int, str] = {
+    code: f"robot_{code}"
+    for code in (
+        *(4001, 4003, 4004, 4005, 4006, 4007, 4008, 4009),
+        *(4011, 4012, 4013, 4014, 4016, 4017, 4018, 4020, 4021),
+    )
+}
+STATION_CODE_WATER = 4502  # Frischwassertank leer oder nicht eingesetzt
 STATION_ERROR_CODES: dict[int, str] = {
-    STATION_CODE_WATER: "station_4502",  # zu wenig Wasser oder kein Schmutzwassertank
+    code: f"station_{code}"
+    for code in (4501, STATION_CODE_WATER, 4503, 4506, 4507, 4901, 4902, 4903)
 }
 # 4502 mit leerem Frischwassertank: der Sensor (p_17_51) meldet dann "Uninstalled"
 # (am Gerät bestätigt, Tank eingesetzt und leer). "FluidLow" ist laut Optionsliste
@@ -166,6 +180,36 @@ PROBLEM_OPTIONS = [
     *STATION_ERROR_CODES.values(),
     STATION_4502_FRESH_WATER,
 ]
+
+# Meldungen des Roboters (Push-Codes), Bedeutungen wie bei den Fehlercodes aus
+# dem Mi-Home-Plugin, am Gerät bestätigt sind 1008 und 1010. 4000 bis 4999 sind
+# Fehlercodes und gehören zum Problem-Sensor.
+ERROR_CODE_RANGE = range(4000, 5000)
+MAINTENANCE_CODE_RANGE = range(2000, 3000)
+MAINTENANCE_CODES: dict[int, str] = {
+    code: f"maintenance_{code}" for code in range(2001, 2009)
+}
+MESSAGE_CODES: dict[int, str] = {
+    **{code: f"message_{code}" for code in range(1001, 1016)},
+    **MAINTENANCE_CODES,
+}
+MESSAGE_UNKNOWN = "message_unknown"
+MESSAGE_EVENT_TYPES = [*MESSAGE_CODES.values(), MESSAGE_UNKNOWN]
+MAINTENANCE_NONE = "none"
+MAINTENANCE_UNKNOWN = "maintenance_unknown"
+MAINTENANCE_OPTIONS = [
+    MAINTENANCE_NONE,
+    *MAINTENANCE_CODES.values(),
+    MAINTENANCE_UNKNOWN,
+]
+
+# Sensor "Ergebnis des letzten Laufs": Meldung -> Ergebnis. Am Gerät lag die
+# Meldung höchstens 80 ms vor und 35 ms nach dem Ende ("Idle"). Das Fenster
+# lässt Reserve für Verzögerungen der Cloud.
+LAST_RUN_CODES: dict[int, str] = {1008: "completed", 1014: "area_not_found"}
+LAST_RUN_NO_MESSAGE = "no_message"
+LAST_RUN_OPTIONS = [*LAST_RUN_CODES.values(), LAST_RUN_NO_MESSAGE]
+LAST_RUN_WINDOW_SECONDS = 5
 
 # Sensor "Räume im aktuellen Lauf": Zustände ohne Raumnamen. clean-values
 # (p_17_34) ist zwischen den Läufen "" und beim ganzen Stockwerk "[]".

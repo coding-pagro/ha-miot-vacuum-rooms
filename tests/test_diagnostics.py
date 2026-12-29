@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant
@@ -20,7 +21,7 @@ from custom_components.miot_vacuum_rooms.const import (
 from custom_components.miot_vacuum_rooms.discovery import discover_sources
 from custom_components.miot_vacuum_rooms.source_health import ALL_ROLES
 
-from .conftest import PREFIX, VACUUM, button_id, sensor_id
+from .conftest import MESSAGE_SOURCE, PREFIX, VACUUM, button_id, sensor_id
 
 ROOMS = {"Küche": 4, "Flur": 5}
 DEVICE_ID_DIGITS = "1234567890"  # Geräte-ID in PREFIX
@@ -82,6 +83,13 @@ async def test_diagnostics(hass: HomeAssistant, build_device) -> None:
         "disabled": False,
         "missing": False,
     }
+    assert result["sources"]["event_message"] == {
+        "entity_id": "event.xtl_de_**REDACTED**_xm2216_message_notification_e_17_3",
+        "state": "2025-12-24T10:00:00.000+00:00",
+        "disabled": False,
+        "missing": False,
+        "push_code": 1014,
+    }
     assert result["sources"]["vacuum"]["entity_id"] == "vacuum.xtl_de_**REDACTED**_xm2216"
     assert result["sources"]["vacuum"]["state"] == "docked"
     for info in result["sources"].values():
@@ -102,6 +110,31 @@ async def test_diagnostics(hass: HomeAssistant, build_device) -> None:
     }
     assert result["issues"] == {"missing_sources": False, "disabled_sources": False}
     _assert_no_secrets(result, sources, device)
+
+
+@pytest.mark.parametrize(
+    ("attributes", "expected"),
+    [({"push-code": 2003}, 2003), ({"push-code": "abc"}, None), ({}, None)],
+)
+async def test_diagnostics_push_code(
+    hass: HomeAssistant, build_device, attributes, expected
+) -> None:
+    entry, _, _ = await _setup(hass, build_device)
+    hass.states.async_set(MESSAGE_SOURCE, "unavailable", attributes)
+    result = await diagnostics.async_get_config_entry_diagnostics(hass, entry)
+    assert result["sources"]["event_message"]["push_code"] == expected
+    hass.states.async_remove(MESSAGE_SOURCE)
+    result = await diagnostics.async_get_config_entry_diagnostics(hass, entry)
+    assert result["sources"]["event_message"]["push_code"] is None
+    er.async_get(hass).async_remove(MESSAGE_SOURCE)
+    result = await diagnostics.async_get_config_entry_diagnostics(hass, entry)
+    assert result["sources"]["event_message"] == {
+        "entity_id": None,
+        "state": None,
+        "disabled": False,
+        "missing": True,
+        "push_code": None,
+    }
 
 
 async def test_diagnostics_missing_and_disabled(

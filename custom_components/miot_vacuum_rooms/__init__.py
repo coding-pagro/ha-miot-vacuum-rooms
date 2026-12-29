@@ -24,6 +24,7 @@ PLATFORMS = [
     Platform.SWITCH,
     Platform.SELECT,
     Platform.BUTTON,
+    Platform.EVENT,
     Platform.SENSOR,
     Platform.VACUUM,
 ]
@@ -41,8 +42,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: MiotVacuumConfigEntry) -
     async_heal_sources(hass, entry)
     async_update_issues(hass, entry)
     controller = VacuumController(hass, entry)
+    entry.async_on_unload(controller.feed.async_stop)
     entry.runtime_data = controller
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    controller.feed.async_stop_recording()
     entry.async_on_unload(controller.async_shutdown)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     entry.async_on_unload(async_track_sources(hass, entry))

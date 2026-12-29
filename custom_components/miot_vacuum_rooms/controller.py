@@ -41,10 +41,12 @@ from .const import (
     TASK_PAUSE_SUFFIX,
     WAIT_MODE_SECONDS,
 )
+from .source_feed import SourceFeed
 from .util import (
     build_start_message,
     build_value_message,
     parse_clean_values,
+    parse_code,
     resolve_room_ids,
     start_accepted,
 )
@@ -146,6 +148,16 @@ class VacuumController:
         self._sent_jobs: set[asyncio.Task[None]] = set()
         self._active_start: asyncio.Task[None] | None = None
         self._unloaded = False
+        # Quellen der Entitäten "Meldung" und "Ergebnis des letzten Laufs".
+        # Der Auftragsstatus steht am Ende, er braucht die anderen Werte.
+        self.feed = SourceFeed(
+            hass,
+            {
+                role: entity_id
+                for role in ("prop_values", "event_message", "prop_task")
+                if (entity_id := self.entity_id(role)) is not None
+            },
+        )
 
     @property
     def start_in_progress(self) -> bool:
@@ -522,14 +534,9 @@ class VacuumController:
         """
         return self.state("prop_robot_status") in ROBOT_STATUS_WASHING
 
-    def _error_code(self, role: str) -> int | None:
-        value = self.state(role)
-        if value in _UNAVAILABLE:
-            return None
-        try:
-            return int(float(value))
-        except (ValueError, OverflowError):
-            return None
+    def code(self, role: str) -> int | None:
+        """Zahlencode einer Rolle, None ohne lesbaren Wert."""
+        return parse_code(self.state(role))
 
     @property
     def problem(self) -> tuple[str, int | None, int | None] | None:
@@ -539,8 +546,8 @@ class VacuumController:
         nicht verfügbar ist. Ohne aktiven Fehler liefert fehlende oder nicht
         verfügbare Quelle None. Schlüssel "none" heißt: beide Codes sind 0.
         """
-        robot = self._error_code("prop_error")
-        station = self._error_code("prop_station_error")
+        robot = self.code("prop_error")
+        station = self.code("prop_station_error")
         if robot:
             return ROBOT_ERROR_CODES.get(robot, PROBLEM_ROBOT_UNKNOWN), robot, station
         if station:

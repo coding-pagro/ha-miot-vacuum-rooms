@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 
-_ENTITY_SUFFIX = re.compile(r"_(?P<kind>[ap])_(?P<siid>\d+)_(?P<num>\d+)$")
+_ENTITY_SUFFIX = re.compile(r"_(?P<kind>[aep])_(?P<siid>\d+)_(?P<num>\d+)$")
 _LONG_NUMBER = re.compile(r"\d{6,}")
 REDACTED = "**REDACTED**"
 
@@ -25,6 +25,19 @@ def redact_entity_id(entity_id: str) -> str:
     -> 'sensor.xtl_de_**REDACTED**_xm2216_clean_values_p_17_34'
     """
     return _LONG_NUMBER.sub(REDACTED, entity_id)
+
+
+def parse_code(value: object) -> int | None:
+    """Liest einen Fehler- oder Meldungscode, z. B. '4003' oder 2003.
+
+    Gibt None zurück, wenn der Wert fehlt oder keine Zahl ist.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(float(value))
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 def build_start_message(clean_type: int, room_ids: list[int] | None = None) -> str:

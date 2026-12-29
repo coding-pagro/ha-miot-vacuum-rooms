@@ -6,6 +6,7 @@ Add-on integration for the **official Xiaomi Home integration** in Home Assistan
 - **Own vacuum entity** with a safe start button, fan speed and **cleaning by Home Assistant areas** (`vacuum.clean_area`)
 - **Select entities** for cleaning mode, suction power, water level, passes and route preference
 - **One button per room**
+- **Error codes, messages and maintenance reminders as text**, and a sensor that tells **how the last run ended**
 - **Learn rooms**: briefly start a room in the app, and the integration picks up its room ID
 
 It does not replace a map. The room IDs come from the robot, not from a map file (see Limitations).
@@ -20,6 +21,7 @@ The integration's UI is available in English and German.
 | Room start `[3, "[ID]"]`, Customised mode | Confirmed on the device (per-room settings from the app apply) |
 | Room start with global settings (switch "Use room settings from the app" off) | Confirmed on the device |
 | Settings for a single run (`mode`, `fan`, `water`, `count`, `route` on `clean_rooms` and `clean_floor`) | Confirmed on the device with `clean_rooms` and all five fields: one room, all values changed and confirmed in order within about one second (robot asleep on the dock beforehand), started as a room job, values unchanged during the run, vacuum only. Not confirmed on the device: whether `water` is applied (this integration does not read its sensor), and `clean_floor` with these fields |
+| Meaning of the error and message codes | Mostly taken from the Mi Home plugin, only a few confirmed on the device; the tables under [Problems and error codes](#problems-and-error-codes) and [Messages and maintenance](#messages-and-maintenance) say which |
 | Integration code | Tested in a Home Assistant test environment and installed in a live instance (release 0.1.0) |
 | Whole-floor service | **Untested on the device.** The command is derived from app behaviour; the same message is reported for this model in [hass-xiaomi-miot issue 2961](https://github.com/al-one/hass-xiaomi-miot/issues/2961) |
 | Start verification with retry | In use on the device since 0.1.0. It is not known whether a retry ever happened there; the retry path itself (interval, deep-sleep behaviour) is tested in the test environment only |
@@ -36,6 +38,8 @@ The integration's UI is available in English and German.
     - Button `stop_clean_a_17_3` (`button`): without it, Stop cannot end a job on the dock. Xiaomi Home creates it, but it may be disabled; enable it under the device's entities.
     - Sensor `robot_status_p_17_49` (`sensor`): distinguishes mid-job mop washing from a paused job on the dock. Without it (or if disabled), mop washing during a job still shows as Paused.
     - Sensors `clean_water_cistern_p_17_51` and `drain_cistern_p_17_52` (`sensor`): add fresh-water detail to station error `4502` and expose raw tank states on the problem sensor. Without them (or if disabled), `4502` shows the general text and the tank attributes stay empty.
+    - Event entity `message_notification_e_17_3` (`event`): needed for the "Message" event and the "Result of the last run" sensor. Without it, neither exists.
+    - Sensor `message_p_17_36` (`sensor`): needed for the "Maintenance" sensor. Without it, that sensor does not exist.
 - Existing setups pick up sensors added in later versions (such as `p_17_9`) automatically on the next start.
 - If one of them is missing, the setup names it.
 
@@ -208,15 +212,106 @@ The robot and its station report error codes as numbers (`0` = no error) in two 
 - **Vacuum entity:** while a code is non-zero it shows **Error** (instead of Paused/Docked) and has the translated problem as the attribute `problem`. When the code returns to `0`, it shows its normal state again.
 - Build notifications or automations on the problem sensor; this integration does not send any, and it cannot clear errors. To catch any `4502` error regardless of its cause, check the `station_error_code` attribute (or trigger on a change from `none`), since `4502` with an empty fresh water tank uses its own state (`station_4502_fresh_water`).
 
-Known codes (only codes confirmed on the device are listed):
+Known codes. The state value is `robot_<code>` or `station_<code>`. Source *device* means the code appeared on the device in a situation that fits the meaning. Source *plugin* means the meaning comes from the Mi Home plugin ([hass-xiaomi-miot issue 2961](https://github.com/al-one/hass-xiaomi-miot/issues/2961)) and is not confirmed on the device. If a text turns out to be wrong, only the text changes; the state value stays, so automations keep working.
 
-| Source | Code | Meaning |
-|---|---|---|
-| Station | 4502 | Not enough water or no dirty water tank installed. With the fresh water tank sensor on `Uninstalled` (confirmed: tank inserted but empty) or `FluidLow` the problem sensor shows "Fresh water tank empty or not detected" (`station_4502_fresh_water`); otherwise the general text (`station_4502`). What the dirty water tank sensor reads for this code is not confirmed. |
+| Reported by | Code | Meaning | Source |
+|---|---|---|---|
+| Robot | 4001 | Dust box not installed | plugin |
+| Robot | 4003 | Main brush tangled | plugin |
+| Robot | 4004 | Side brush tangled | plugin |
+| Robot | 4005 | Drive wheel blocked | plugin |
+| Robot | 4006 | Cliff sensor dirty | plugin |
+| Robot | 4007 | Laser sensor covered | plugin |
+| Robot | 4008 | Laser sensor blocked | plugin |
+| Robot | 4009 | Drive wheel slipping | plugin |
+| Robot | 4011 | Laser sensor cover stuck | plugin |
+| Robot | 4012 | Robot stuck | plugin |
+| Robot | 4013 | Bumper sensor stuck | plugin |
+| Robot | 4014 | Robot lifted off the floor | plugin |
+| Robot | 4016 | Robot tilted | plugin |
+| Robot | 4017 | Cannot start in a restricted zone | plugin |
+| Robot | 4018 | Cannot start on a carpet | plugin |
+| Robot | 4020 | Mop pad holder tangled | plugin |
+| Robot | 4021 | Mop pad holder not installed | plugin |
+| Station | 4501 | Dust bag not installed | plugin |
+| Station | 4502 | Fresh water tank empty or not installed (`station_4502`). With the fresh water tank sensor on `Uninstalled` (confirmed: tank inserted but empty) or `FluidLow` the problem sensor shows "Fresh water tank empty or not detected" (`station_4502_fresh_water`). The robot's German voice message names the dirty water tank instead; the plugin and the tank sensor point to the fresh water tank. | device |
+| Station | 4503 | Dirty water tank full or not installed | plugin |
+| Station | 4506 | Mop wash tray full or not installed | plugin |
+| Station | 4507 | Mop wash tray full or not installed | plugin |
+| Station | 4901 | Automatic water refill failed | plugin |
+| Station | 4902 | Automatic water drainage failed | plugin |
+| Station | 4903 | Not enough cleaning solution | plugin |
 
 **Fresh water tank** (`clean_water_cistern_p_17_51`): `Normal`, `Uninstalled`, `Unusable`, `FluidLow`. Other station sensors on the device: dirty water tank `drain_cistern_p_17_52` (`Nor`, `Uninstall`, `Unusable`), mop wash tank `mop_clean_tank_p_17_54` and dust bag `dust_bag_p_17_53` (`Nor`, `Uninstall`).
 
-**Reporting a new code:** an unknown code shows as "Robot/Station error (unknown code)" (state value `robot_unknown` / `station_unknown`). Open an issue with the code (from the attributes), what the robot announced or the app showed at that moment, and what you did to clear it. To add a code yourself, put it into `ROBOT_ERROR_CODES` or `STATION_ERROR_CODES` in `const.py` (code → key, e.g. `1234: "robot_1234"`, with `1234` as a placeholder) and add that key under `entity.sensor.problem.state` and `entity.vacuum.vacuum.state_attributes.problem.state` in `translations/en.json` and `de.json`. Only add codes whose meaning is confirmed.
+**Reporting a new code:** an unknown code shows as "Robot/Station error (unknown code)" (state value `robot_unknown` / `station_unknown`). Open an issue with the code (from the attributes), what the robot announced or the app showed at that moment, and what you did to clear it. To add a code yourself, add the number to `ROBOT_ERROR_CODES` or `STATION_ERROR_CODES` in `const.py` (the key is then `robot_<code>` or `station_<code>`) and add that key under `entity.sensor.problem.state` and `entity.vacuum.vacuum.state_attributes.problem.state` in `translations/en.json` and `de.json`. Add the code to the table above and state where its meaning comes from.
+
+## Messages and maintenance
+
+The robot also sends messages, for example when a run is completed. Xiaomi Home passes them on as numbers.
+
+- **Event "Message"** (`event.…`, on the integration's device): fires for every new message. The event type is `message_<code>`, `maintenance_<code>` or `message_unknown`; the attribute `code` holds the number. Error codes (`4…`) do not fire it, they belong to the problem sensor.
+- **Sensor "Maintenance"** (diagnostic): the reminder that is currently pending (`maintenance_<code>`), otherwise `none`. A reminder without a known text shows as `maintenance_unknown`. The attribute `code` holds the number.
+
+| Code | Meaning | Source |
+|---|---|---|
+| 1001 | Battery charged, resuming cleaning | plugin |
+| 1002 | Battery low, returning to the station | plugin |
+| 1003 | Firmware update failed | plugin |
+| 1004 | Firmware update completed | plugin |
+| 1005 | New firmware available | plugin |
+| 1006 | Battery almost empty, robot will shut down soon | plugin |
+| 1007 | Robot is about to shut down, place it on the station | plugin |
+| 1008 | Cleaning completed | device |
+| 1009 | Clean the dirty water tank | plugin |
+| 1010 | Scheduled cleaning started | device |
+| 1011 | Scheduled cleaning not possible, another job is running | plugin |
+| 1012 | Scheduled cleaning skipped because of Do Not Disturb | plugin |
+| 1013 | Scheduled cleaning not possible, battery too low | plugin |
+| 1014 | Area not found, cleaning ended | plugin |
+| 1015 | Robot is lost, place it on the station | plugin |
+| 2001 | Check or replace the side brush | plugin |
+| 2002 | Check or replace the main brush | plugin |
+| 2003 | Check or replace the dust box filter | plugin |
+| 2004 | Check or replace the mop pads | plugin |
+| 2005 | Check or replace the dust bag | plugin |
+| 2006 | Clean the mop wash tray | plugin |
+| 2007 | Check or replace the dirty water tank filter | plugin |
+| 2008 | Clean the robot's sensors | plugin |
+
+- Old messages do not fire again: after a restart, a reload or an outage, Xiaomi Home shows the last message once more with its old time, and the integration ignores it. Messages sent while Home Assistant or this integration is not running are lost.
+- The event entity stays available when Xiaomi Home is not. Reloading this integration (for example by saving the options) briefly makes it `unavailable`, so exclude that in automations:
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: event.my_vacuum_message
+    not_from: unavailable
+    not_to: unavailable
+conditions:
+  - condition: state
+    entity_id: event.my_vacuum_message
+    attribute: event_type
+    state: message_1014
+```
+
+## Result of the last run
+
+The sensor **"Result of the last run"** tells how the last run ended. In the Xiaomi entities, a run that the robot gave up looks the same as a completed one.
+
+| State | Meaning |
+|---|---|
+| `completed` | The robot reported "cleaning completed" (`1008`) |
+| `area_not_found` | The robot reported that it did not find the area (`1014`) and ended the run |
+| `no_message` | The run ended without either message, for example because someone stopped it |
+| `unknown` | The end or the message was not observed (Home Assistant restarted, or Xiaomi Home was unavailable), the message could belong to another run, or there was no run yet |
+
+Attributes: `rooms`, `room_ids`, `whole_floor`, `duration_seconds` (including pauses and mop washing) and `ended` (end time, UTC). `ended` changes with every observed run, so automations can also react to two equal results in a row.
+
+- A run ends when the job status (`p_17_9`) returns to `Idle`. Pauses and mop washing do not end it. A message counts for a run if it arrives at most 5 s before or after its end; `no_message` therefore appears 5 s after the end. Later messages do not change the result.
+- If two runs follow each other within these 5 s, a message can belong to either of them, so it counts for neither. The same applies to messages during and up to 5 s after an outage. A run without a message of its own is then `unknown`, not `no_message`.
+- If the start was not observed, there is no duration. If the end was not observed, there is neither a duration nor an end time. After an outage or a restart during a run, the sensor cannot tell whether it is still the same run: the duration is then missing, and the rooms are the ones reported after the outage. A run that started and ended while Home Assistant was not running does not show up at all.
+- The sensor keeps its value after a restart and while Xiaomi Home is unavailable.
 
 ## Select entities
 
@@ -243,16 +338,16 @@ With several vacuums, pass `entry_id` each time.
 
 ## Repairs and diagnostics
 
-The integration stores its source entities (the Xiaomi vacuum and the action, sensor and button entities) by their entity registry ID, so renaming them does no harm. When Xiaomi Home creates an entity anew (for example after an update or after setting it up again), the entity gets a new registry ID. On startup, the integration searches the Xiaomi device again for every source whose registry ID is gone (by the numbers at the end of the entity ID, as during setup) and takes over what it finds. Working sources are never replaced. The Xiaomi vacuum itself is only replaced if exactly one other vacuum entity of the Xiaomi integration is on the device and no other vacuum of this integration uses it. The integration also remembers the Xiaomi device, so it can find the sources even when Xiaomi Home recreated all of them at once, as long as the device itself still exists.
+The integration stores its source entities (the Xiaomi vacuum and the action, sensor, button and event entities) by their entity registry ID, so renaming them does no harm. When Xiaomi Home creates an entity anew (for example after an update or after setting it up again), the entity gets a new registry ID. On startup, the integration searches the Xiaomi device again for every source whose registry ID is gone (by the numbers at the end of the entity ID, as during setup) and takes over what it finds. Working sources are never replaced. The Xiaomi vacuum itself is only replaced if exactly one other vacuum entity of the Xiaomi integration is on the device and no other vacuum of this integration uses it. The integration also remembers the Xiaomi device, so it can find the sources even when Xiaomi Home recreated all of them at once, as long as the device itself still exists.
 
 What cannot be fixed this way shows up under **Settings → System → Repairs**:
 
-- **Source entities missing** (error): required sources that could not be found on the device, for example `sensor p_17_34`. Check in Xiaomi Home that the device and these entities still exist. If they do not come back, remove the vacuum from this integration and set it up again. Missing optional sources (`stop_clean_a_17_3`, `robot_status_p_17_49`, `clean_water_cistern_p_17_51`, `drain_cistern_p_17_52`) do not raise this message.
+- **Source entities missing** (error): required sources that could not be found on the device, for example `sensor p_17_34`. Check in Xiaomi Home that the device and these entities still exist. If they do not come back, remove the vacuum from this integration and set it up again. Missing optional sources (`stop_clean_a_17_3`, `robot_status_p_17_49`, `clean_water_cistern_p_17_51`, `drain_cistern_p_17_52`, `message_notification_e_17_3`, `message_p_17_36`) do not raise this message.
 - **Source entities disabled** (warning): sources that are disabled in Home Assistant, listed by entity ID. Enable them under Settings → Entities. The integration does not enable them by itself.
 
 Both messages appear and disappear without a restart: the integration checks again a few seconds after a source entity, an entity with a matching number or an entity on the Xiaomi device is added, removed, renamed, enabled or disabled. If that check finds a replacement, the integration reloads itself. While the integration entry is disabled, it shows no messages. The messages have no repair dialog.
 
-**Diagnostics:** when you report a problem, attach the diagnostics file: Settings → Devices & services → MIoT Vacuum Rooms → ⋮ next to the vacuum → *Download diagnostics*. It contains the entry title, the rooms and options, every source (entity ID, state, disabled, missing), the integration's own state (room settings switch, open or paused job, problem), the Xiaomi device's manufacturer, model and firmware, and which repair messages are active. In every entity ID, digit runs of six or more (the Xiaomi device ID) are replaced by `**REDACTED**`, for example `sensor.xtl_de_**REDACTED**_xm2216_clean_values_p_17_34`. Registry IDs, device IDs and device identifiers are not included. Room IDs, the title and the firmware version are not redacted.
+**Diagnostics:** when you report a problem, attach the diagnostics file: Settings → Devices & services → MIoT Vacuum Rooms → ⋮ next to the vacuum → *Download diagnostics*. It contains the entry title, the rooms and options, every source (entity ID, state, disabled, missing; for the message event also the last code), the integration's own state (room settings switch, open or paused job, problem), the Xiaomi device's manufacturer, model and firmware, and which repair messages are active. In every entity ID, digit runs of six or more (the Xiaomi device ID) are replaced by `**REDACTED**`, for example `sensor.xtl_de_**REDACTED**_xm2216_clean_values_p_17_34`. Registry IDs, device IDs and device identifiers are not included. Room IDs, the title and the firmware version are not redacted.
 
 ## Limitations
 

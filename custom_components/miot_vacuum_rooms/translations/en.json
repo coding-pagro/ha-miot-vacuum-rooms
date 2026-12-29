@@ -162,8 +162,32 @@
             "state": {
               "robot_unknown": "Robot error (unknown code)",
               "station_unknown": "Station error (unknown code)",
-              "station_4502": "Not enough water or no dirty water tank installed",
-              "station_4502_fresh_water": "Fresh water tank empty or not detected"
+              "robot_4001": "Dust box not installed",
+              "robot_4003": "Main brush tangled",
+              "robot_4004": "Side brush tangled",
+              "robot_4005": "Drive wheel blocked",
+              "robot_4006": "Cliff sensor dirty",
+              "robot_4007": "Laser sensor covered",
+              "robot_4008": "Laser sensor blocked",
+              "robot_4009": "Drive wheel slipping",
+              "robot_4011": "Laser sensor cover stuck",
+              "robot_4012": "Robot stuck",
+              "robot_4013": "Bumper sensor stuck",
+              "robot_4014": "Robot lifted off the floor",
+              "robot_4016": "Robot tilted",
+              "robot_4017": "Cannot start in a restricted zone",
+              "robot_4018": "Cannot start on a carpet",
+              "robot_4020": "Mop pad holder tangled",
+              "robot_4021": "Mop pad holder not installed",
+              "station_4501": "Dust bag not installed",
+              "station_4502": "Fresh water tank empty or not installed",
+              "station_4502_fresh_water": "Fresh water tank empty or not detected",
+              "station_4503": "Dirty water tank full or not installed",
+              "station_4506": "Mop wash tray full or not installed",
+              "station_4507": "Mop wash tray full or not installed",
+              "station_4901": "Automatic water refill failed",
+              "station_4902": "Automatic water drainage failed",
+              "station_4903": "Not enough cleaning solution"
             }
           }
         }
@@ -176,8 +200,32 @@
           "none": "No problem",
           "robot_unknown": "Robot error (unknown code)",
           "station_unknown": "Station error (unknown code)",
-          "station_4502": "Not enough water or no dirty water tank installed",
-          "station_4502_fresh_water": "Fresh water tank empty or not detected"
+          "robot_4001": "Dust box not installed",
+          "robot_4003": "Main brush tangled",
+          "robot_4004": "Side brush tangled",
+          "robot_4005": "Drive wheel blocked",
+          "robot_4006": "Cliff sensor dirty",
+          "robot_4007": "Laser sensor covered",
+          "robot_4008": "Laser sensor blocked",
+          "robot_4009": "Drive wheel slipping",
+          "robot_4011": "Laser sensor cover stuck",
+          "robot_4012": "Robot stuck",
+          "robot_4013": "Bumper sensor stuck",
+          "robot_4014": "Robot lifted off the floor",
+          "robot_4016": "Robot tilted",
+          "robot_4017": "Cannot start in a restricted zone",
+          "robot_4018": "Cannot start on a carpet",
+          "robot_4020": "Mop pad holder tangled",
+          "robot_4021": "Mop pad holder not installed",
+          "station_4501": "Dust bag not installed",
+          "station_4502": "Fresh water tank empty or not installed",
+          "station_4502_fresh_water": "Fresh water tank empty or not detected",
+          "station_4503": "Dirty water tank full or not installed",
+          "station_4506": "Mop wash tray full or not installed",
+          "station_4507": "Mop wash tray full or not installed",
+          "station_4901": "Automatic water refill failed",
+          "station_4902": "Automatic water drainage failed",
+          "station_4903": "Not enough cleaning solution"
         },
         "state_attributes": {
           "robot_error_code": {
@@ -206,6 +254,90 @@
           },
           "rooms": {
             "name": "Rooms"
+          }
+        }
+      },
+      "maintenance": {
+        "name": "Maintenance",
+        "state": {
+          "none": "No maintenance due",
+          "maintenance_2001": "Check or replace the side brush",
+          "maintenance_2002": "Check or replace the main brush",
+          "maintenance_2003": "Check or replace the dust box filter",
+          "maintenance_2004": "Check or replace the mop pads",
+          "maintenance_2005": "Check or replace the dust bag",
+          "maintenance_2006": "Clean the mop wash tray",
+          "maintenance_2007": "Check or replace the dirty water tank filter",
+          "maintenance_2008": "Clean the robot's sensors",
+          "maintenance_unknown": "Maintenance reminder (unknown code)"
+        },
+        "state_attributes": {
+          "code": {
+            "name": "Message code"
+          }
+        }
+      },
+      "last_run": {
+        "name": "Result of the last run",
+        "state": {
+          "completed": "Completed",
+          "area_not_found": "Area not found",
+          "no_message": "Ended without a message"
+        },
+        "state_attributes": {
+          "rooms": {
+            "name": "Rooms"
+          },
+          "room_ids": {
+            "name": "Room IDs"
+          },
+          "whole_floor": {
+            "name": "Whole floor"
+          },
+          "duration_seconds": {
+            "name": "Duration (seconds)"
+          },
+          "ended": {
+            "name": "Ended"
+          }
+        }
+      }
+    },
+    "event": {
+      "message": {
+        "name": "Message",
+        "state_attributes": {
+          "event_type": {
+            "name": "Message",
+            "state": {
+              "message_1001": "Battery charged, resuming cleaning",
+              "message_1002": "Battery low, returning to the station",
+              "message_1003": "Firmware update failed",
+              "message_1004": "Firmware update completed",
+              "message_1005": "New firmware available",
+              "message_1006": "Battery almost empty, robot will shut down soon",
+              "message_1007": "Robot is about to shut down, place it on the station",
+              "message_1008": "Cleaning completed",
+              "message_1009": "Clean the dirty water tank",
+              "message_1010": "Scheduled cleaning started",
+              "message_1011": "Scheduled cleaning not possible, another job is running",
+              "message_1012": "Scheduled cleaning skipped because of Do Not Disturb",
+              "message_1013": "Scheduled cleaning not possible, battery too low",
+              "message_1014": "Area not found, cleaning ended",
+              "message_1015": "Robot is lost, place it on the station",
+              "maintenance_2001": "Check or replace the side brush",
+              "maintenance_2002": "Check or replace the main brush",
+              "maintenance_2003": "Check or replace the dust box filter",
+              "maintenance_2004": "Check or replace the mop pads",
+              "maintenance_2005": "Check or replace the dust bag",
+              "maintenance_2006": "Clean the mop wash tray",
+              "maintenance_2007": "Check or replace the dirty water tank filter",
+              "maintenance_2008": "Clean the robot's sensors",
+              "message_unknown": "Unknown message"
+            }
+          },
+          "code": {
+            "name": "Message code"
           }
         }
       }
