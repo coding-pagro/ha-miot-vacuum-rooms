@@ -16,6 +16,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 
 from .const import (
+    ATTR_PUSH_CODE,
     CONF_REQUIRE_DOCKED,
     CONF_ROOMS,
     CONF_SOURCES,
@@ -29,7 +30,7 @@ from .source_health import (
     async_find_device_id,
     issue_id,
 )
-from .util import redact_entity_id
+from .util import parse_code, redact_entity_id
 
 
 async def async_get_config_entry_diagnostics(
@@ -82,6 +83,12 @@ def _sources(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, dict[str, Any
             "disabled": registry_entry.disabled_by is not None,
             "missing": False,
         }
+    # Der Zustand ist hier nur ein Zeitstempel, der Code steht im Attribut
+    source = registry.async_get(sources.get("event_message", ""))
+    state = hass.states.get(source.entity_id) if source else None
+    result["event_message"]["push_code"] = (
+        parse_code(state.attributes.get(ATTR_PUSH_CODE)) if state else None
+    )
     return result
 
 

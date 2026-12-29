@@ -162,8 +162,32 @@
             "state": {
               "robot_unknown": "Roboterfehler (unbekannter Code)",
               "station_unknown": "Stationsfehler (unbekannter Code)",
-              "station_4502": "Nicht genügend Wasser oder kein Schmutzwassertank installiert",
-              "station_4502_fresh_water": "Frischwassertank leer oder nicht erkannt"
+              "robot_4001": "Staubbehälter nicht eingesetzt",
+              "robot_4003": "Hauptbürste blockiert",
+              "robot_4004": "Seitenbürste blockiert",
+              "robot_4005": "Antriebsrad blockiert",
+              "robot_4006": "Absturzsensor verschmutzt",
+              "robot_4007": "Lasersensor verdeckt",
+              "robot_4008": "Lasersensor blockiert",
+              "robot_4009": "Antriebsrad rutscht durch",
+              "robot_4011": "Abdeckung des Lasersensors klemmt",
+              "robot_4012": "Roboter steckt fest",
+              "robot_4013": "Stoßsensor klemmt",
+              "robot_4014": "Roboter hat keinen Bodenkontakt",
+              "robot_4016": "Roboter steht schräg",
+              "robot_4017": "Start in einer Sperrzone nicht möglich",
+              "robot_4018": "Start auf einem Teppich nicht möglich",
+              "robot_4020": "Mopphalter blockiert",
+              "robot_4021": "Mopphalter nicht eingesetzt",
+              "station_4501": "Staubbeutel nicht eingesetzt",
+              "station_4502": "Frischwassertank leer oder nicht eingesetzt",
+              "station_4502_fresh_water": "Frischwassertank leer oder nicht erkannt",
+              "station_4503": "Schmutzwassertank voll oder nicht eingesetzt",
+              "station_4506": "Moppwaschwanne voll oder nicht eingesetzt",
+              "station_4507": "Moppwaschwanne voll oder nicht eingesetzt",
+              "station_4901": "Automatisches Nachfüllen von Wasser fehlgeschlagen",
+              "station_4902": "Automatisches Abpumpen von Wasser fehlgeschlagen",
+              "station_4903": "Zu wenig Reinigungsmittel"
             }
           }
         }
@@ -176,8 +200,32 @@
           "none": "Kein Problem",
           "robot_unknown": "Roboterfehler (unbekannter Code)",
           "station_unknown": "Stationsfehler (unbekannter Code)",
-          "station_4502": "Nicht genügend Wasser oder kein Schmutzwassertank installiert",
-          "station_4502_fresh_water": "Frischwassertank leer oder nicht erkannt"
+          "robot_4001": "Staubbehälter nicht eingesetzt",
+          "robot_4003": "Hauptbürste blockiert",
+          "robot_4004": "Seitenbürste blockiert",
+          "robot_4005": "Antriebsrad blockiert",
+          "robot_4006": "Absturzsensor verschmutzt",
+          "robot_4007": "Lasersensor verdeckt",
+          "robot_4008": "Lasersensor blockiert",
+          "robot_4009": "Antriebsrad rutscht durch",
+          "robot_4011": "Abdeckung des Lasersensors klemmt",
+          "robot_4012": "Roboter steckt fest",
+          "robot_4013": "Stoßsensor klemmt",
+          "robot_4014": "Roboter hat keinen Bodenkontakt",
+          "robot_4016": "Roboter steht schräg",
+          "robot_4017": "Start in einer Sperrzone nicht möglich",
+          "robot_4018": "Start auf einem Teppich nicht möglich",
+          "robot_4020": "Mopphalter blockiert",
+          "robot_4021": "Mopphalter nicht eingesetzt",
+          "station_4501": "Staubbeutel nicht eingesetzt",
+          "station_4502": "Frischwassertank leer oder nicht eingesetzt",
+          "station_4502_fresh_water": "Frischwassertank leer oder nicht erkannt",
+          "station_4503": "Schmutzwassertank voll oder nicht eingesetzt",
+          "station_4506": "Moppwaschwanne voll oder nicht eingesetzt",
+          "station_4507": "Moppwaschwanne voll oder nicht eingesetzt",
+          "station_4901": "Automatisches Nachfüllen von Wasser fehlgeschlagen",
+          "station_4902": "Automatisches Abpumpen von Wasser fehlgeschlagen",
+          "station_4903": "Zu wenig Reinigungsmittel"
         },
         "state_attributes": {
           "robot_error_code": {
@@ -206,6 +254,90 @@
           },
           "rooms": {
             "name": "Räume"
+          }
+        }
+      },
+      "maintenance": {
+        "name": "Wartung",
+        "state": {
+          "none": "Keine Wartung fällig",
+          "maintenance_2001": "Seitenbürste prüfen oder ersetzen",
+          "maintenance_2002": "Hauptbürste prüfen oder ersetzen",
+          "maintenance_2003": "Filter des Staubbehälters prüfen oder ersetzen",
+          "maintenance_2004": "Mopps prüfen oder ersetzen",
+          "maintenance_2005": "Staubbeutel prüfen oder ersetzen",
+          "maintenance_2006": "Moppwaschwanne reinigen",
+          "maintenance_2007": "Filter des Schmutzwassertanks prüfen oder ersetzen",
+          "maintenance_2008": "Sensoren des Roboters reinigen",
+          "maintenance_unknown": "Wartungshinweis (unbekannter Code)"
+        },
+        "state_attributes": {
+          "code": {
+            "name": "Meldungscode"
+          }
+        }
+      },
+      "last_run": {
+        "name": "Ergebnis des letzten Laufs",
+        "state": {
+          "completed": "Abgeschlossen",
+          "area_not_found": "Bereich nicht gefunden",
+          "no_message": "Ohne Meldung beendet"
+        },
+        "state_attributes": {
+          "rooms": {
+            "name": "Räume"
+          },
+          "room_ids": {
+            "name": "Raum-IDs"
+          },
+          "whole_floor": {
+            "name": "Ganzes Stockwerk"
+          },
+          "duration_seconds": {
+            "name": "Dauer (Sekunden)"
+          },
+          "ended": {
+            "name": "Ende"
+          }
+        }
+      }
+    },
+    "event": {
+      "message": {
+        "name": "Meldung",
+        "state_attributes": {
+          "event_type": {
+            "name": "Meldung",
+            "state": {
+              "message_1001": "Akku geladen, Reinigung wird fortgesetzt",
+              "message_1002": "Akku schwach, Rückkehr zur Station",
+              "message_1003": "Firmware-Update fehlgeschlagen",
+              "message_1004": "Firmware-Update abgeschlossen",
+              "message_1005": "Neue Firmware verfügbar",
+              "message_1006": "Akku fast leer, Roboter schaltet sich bald ab",
+              "message_1007": "Roboter schaltet sich gleich ab, bitte in die Station stellen",
+              "message_1008": "Reinigung abgeschlossen",
+              "message_1009": "Schmutzwassertank reinigen",
+              "message_1010": "Geplante Reinigung gestartet",
+              "message_1011": "Geplante Reinigung nicht möglich, anderer Auftrag läuft",
+              "message_1012": "Geplante Reinigung wegen „Nicht stören“ übersprungen",
+              "message_1013": "Geplante Reinigung nicht möglich, Akku zu schwach",
+              "message_1014": "Bereich nicht gefunden, Reinigung beendet",
+              "message_1015": "Roboter hat die Orientierung verloren, bitte in die Station stellen",
+              "maintenance_2001": "Seitenbürste prüfen oder ersetzen",
+              "maintenance_2002": "Hauptbürste prüfen oder ersetzen",
+              "maintenance_2003": "Filter des Staubbehälters prüfen oder ersetzen",
+              "maintenance_2004": "Mopps prüfen oder ersetzen",
+              "maintenance_2005": "Staubbeutel prüfen oder ersetzen",
+              "maintenance_2006": "Moppwaschwanne reinigen",
+              "maintenance_2007": "Filter des Schmutzwassertanks prüfen oder ersetzen",
+              "maintenance_2008": "Sensoren des Roboters reinigen",
+              "message_unknown": "Unbekannte Meldung"
+            }
+          },
+          "code": {
+            "name": "Meldungscode"
           }
         }
       }

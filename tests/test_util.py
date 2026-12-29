@@ -24,8 +24,34 @@ def test_entity_suffix():
         "sensor.xtl_de_1234567890_xm2216_clean_values_p_17_34"
     ) == ("p", 17, 34)
     assert util.parse_entity_suffix("vacuum.xtl_de_1234567890_xm2216") is None
-    # Ereignisse (e_) gehören nicht dazu
-    assert util.parse_entity_suffix("event.x_map_data_report_e_17_1") is None
+    assert util.parse_entity_suffix(
+        "event.xtl_de_1234567890_xm2216_message_notification_e_17_3"
+    ) == ("e", 17, 3)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (4003, 4003),
+        ("4003", 4003),
+        ("4003.0", 4003),
+        ("1008.9", None),
+        (2003.7, None),
+        (10**20, 10**20),
+        ("0", 0),
+        (-1, -1),
+        (None, None),
+        (True, None),
+        ("", None),
+        ("unavailable", None),
+        ("abc", None),
+        ("inf", None),
+        ("nan", None),
+        ([4003], None),
+    ],
+)
+def test_parse_code(value, expected):
+    assert util.parse_code(value) == expected
 
 
 def test_start_message_matches_confirmed_commands():
