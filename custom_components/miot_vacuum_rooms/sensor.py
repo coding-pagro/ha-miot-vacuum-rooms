@@ -54,8 +54,8 @@ async def async_setup_entry(
         ProblemSensor(controller),
         CurrentRoomsSensor(controller),
     ]
-    if controller.entity_id("prop_message") is not None:
-        entities.append(MaintenanceSensor(controller))
+    if (entity_id := controller.entity_id("prop_message")) is not None:
+        entities.append(MaintenanceSensor(controller, entity_id))
     if controller.entity_id("event_message") is not None:
         entities.append(LastRunSensor(controller))
     async_add_entities(entities)
@@ -172,18 +172,18 @@ class MaintenanceSensor(SensorEntity):
     _attr_options = MAINTENANCE_OPTIONS
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, controller: VacuumController) -> None:
+    def __init__(self, controller: VacuumController, source: str) -> None:
         self._controller = controller
+        self._source = source
         self._attr_unique_id = f"{controller.entry.entry_id}_maintenance"
         self._attr_device_info = controller.device_info
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         self._update()
-        if (entity_id := self._controller.entity_id("prop_message")) is not None:
-            self.async_on_remove(
-                async_track_state_change_event(self.hass, entity_id, self._changed)
-            )
+        self.async_on_remove(
+            async_track_state_change_event(self.hass, self._source, self._changed)
+        )
 
     @callback
     def _changed(self, event: Event) -> None:
